@@ -25,6 +25,8 @@ import { useAuth, ManagerApproval } from "./auth";
 import { api, ApiClientError, newClientId } from "./api";
 import { netSubtotal, amountPaidForItems, serviceChargeAmount } from "./billing";
 import { normalisePhone } from "./phone";
+import { printHtml, kitchenPrintingEnabled } from "./print";
+import { kitchenTicketHtml } from "./kitchenTicket";
 import {
   AuditLogEntry,
   Customer,
@@ -222,6 +224,8 @@ interface StoreShape {
   flagLine: (orderId: string, lineId: string, flag: "delayed" | "unavailable") => void;
   fireWaitingOrder: (orderId: string) => void;
   sendToKitchen: (orderId: string) => void;
+  /** Print (or reprint) the kitchen ticket for an order on this device. */
+  printKitchenTicket: (orderId: string, opts?: { reprint?: boolean }) => void;
   simulateOnlineOrder: () => void;
   recordPayment: (
     orderId: string,
@@ -607,6 +611,59 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [orders, pendingIds]
   );
 
+  // ---- Kitchen ticket printing -------------------------------------------
+  // A ticket is printed when staff send an order to the kitchen. We wait until the
+  // server has confirmed the order (so the ticket shows the real order number), or
+  // print with the temporary number after a few seconds if the till is offline.
+  const printedTicketsRef = useRef<Set<string>>(new Set());
+  const pendingPrintsRef = useRef<Map<string, number>>(new Map());
+  const [printTick, setPrintTick] = useState(0);
+  const ordersRef = useRef(ordersWithSync);
+  ordersRef.current = ordersWithSync;
+
+  const doPrint = useCallback((order: Order, reprint: boolean, provisional: boolean) => {
+    printedTicketsRef.current.add(order.id);
+    printHtml(kitchenTicketHtml(order, { reprint, provisionalNumber: provisional }));
+  }, []);
+
+  const queueKitchenPrint = useCallback((orderId: string) => {
+    if (!kitchenPrintingEnabled()) return;
+    printedTicketsRef.current.add(orderId);
+    pendingPrintsRef.current.set(orderId, Date.now() + 5000);
+    setPrintTick((t) => t + 1);
+  }, []);
+
+  const printKitchenTicket = useCallback(
+    (orderId: string, opts?: { reprint?: boolean }) => {
+      const order = ordersRef.current.find((o) => o.id === orderId);
+      if (order) doPrint(order, opts?.reprint ?? true, order.updatedAt === undefined);
+    },
+    [doPrint]
+  );
+
+  useEffect(() => {
+    const pending = pendingPrintsRef.current;
+    if (pending.size === 0) return;
+    const now = Date.now();
+    let nextCheck = Infinity;
+    for (const [id, deadline] of Array.from(pending)) {
+      const order = ordersWithSync.find((o) => o.id === id);
+      const confirmed = !!order && order.syncStatus === "synced" && order.updatedAt !== undefined;
+      if (order && (confirmed || now >= deadline)) {
+        pending.delete(id);
+        doPrint(order, false, !confirmed);
+      } else if (!order && now >= deadline) {
+        pending.delete(id);
+      } else {
+        nextCheck = Math.min(nextCheck, deadline - now);
+      }
+    }
+    if (nextCheck !== Infinity) {
+      const t = setTimeout(() => setPrintTick((x) => x + 1), Math.max(250, Math.min(nextCheck, 1000)));
+      return () => clearTimeout(t);
+    }
+  }, [ordersWithSync, printTick, doPrint]);
+
   const nextOrderNumber = useMemo(
     () => orders.reduce((m, o) => Math.max(m, o.orderNumber), 100) + 1,
     [orders]
@@ -774,6 +831,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         sentToKitchen: settings?.autoSendToKitchen ?? false,
       };
       setOrders((prev) => [...prev, optimistic]);
+      queueKitchenPrint(id);
 
       const discount =
         draftDiscountInput?.kind === "promo"
@@ -836,6 +894,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       nextOrderNumber,
       findCustomerByPhone,
       enqueue,
+      queueKitchenPrint,
     ]
   );
 
@@ -886,8 +945,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (orderId: string) => {
       patchOrder(orderId, (o) => ({ ...o, sentToKitchen: true }));
       enqueue({ type: "order.sendToKitchen", orderId });
+      if (!printedTicketsRef.current.has(orderId)) queueKitchenPrint(orderId);
     },
-    [patchOrder, enqueue]
+    [patchOrder, enqueue, queueKitchenPrint]
   );
 
   const fireWaitingOrder = useCallback(
@@ -1126,6 +1186,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       flagLine,
       fireWaitingOrder,
       sendToKitchen,
+      printKitchenTicket,
       simulateOnlineOrder,
       recordPayment,
       refundOrder,
@@ -1145,7 +1206,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       lastSyncedAt, serverTime, refreshNow, draftLines, orderType, tableNumbers, addTableNumber,
       removeTableNumber, guestCount, draftScheduledFor, draftDiscount, draftCustomer, findCustomerByPhone,
       addDraftLine, removeDraftLine, updateDraftQuantity, clearDraft, submitOrder, toggleOutOfStock,
-      advanceLineStatus, flagLine, fireWaitingOrder, sendToKitchen, simulateOnlineOrder, recordPayment,
+      advanceLineStatus, flagLine, fireWaitingOrder, sendToKitchen, printKitchenTicket, simulateOnlineOrder, recordPayment,
       refundOrder, voidOrder, mergeOrders, applyPromoCode, applyStaffDiscount, clearDraftDiscount,
       currentTill, openTill, addCashMovement, closeTill,
     ]

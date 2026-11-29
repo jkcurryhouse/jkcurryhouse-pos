@@ -3,7 +3,7 @@
 import { Order } from "@/lib/types";
 import { useStore } from "@/lib/store";
 import { StatusBadge } from "./StatusBadge";
-import { AlertTriangle, Ban, Globe, UtensilsCrossed, CloudOff } from "lucide-react";
+import { AlertTriangle, Ban, Globe, UtensilsCrossed, CloudOff, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
 
 function useElapsedMinutes(createdAt: number) {
@@ -16,7 +16,7 @@ function useElapsedMinutes(createdAt: number) {
 }
 
 export function KdsTicket({ order }: { order: Order }) {
-  const { advanceLineStatus, flagLine, settings } = useStore();
+  const { advanceLineStatus, flagLine, settings, printKitchenTicket } = useStore();
   const minutes = useElapsedMinutes(order.createdAt);
   const overThreshold = minutes >= (settings?.kdsWarnMinutes ?? 12) && order.status !== "served";
 
@@ -71,7 +71,17 @@ export function KdsTicket({ order }: { order: Order }) {
           )}
         </div>
         <div className="text-right">
-          <StatusBadge status={order.status} />
+          <div className="flex items-center justify-end gap-1.5">
+            <button
+              onClick={() => printKitchenTicket(order.id, { reprint: true })}
+              title="Reprint kitchen ticket"
+              aria-label="Reprint kitchen ticket"
+              className="p-1 rounded-md text-white/50 hover:text-ivory hover:bg-white/10"
+            >
+              <Printer size={14} />
+            </button>
+            <StatusBadge status={order.status} />
+          </div>
           <p
             className={`text-xs mt-1 font-mono tabular-nums ${
               overThreshold ? "text-chili-light font-bold" : "text-white/40"

@@ -21,11 +21,12 @@ import {
   Split,
   Merge,
   ChefHat,
+  Printer,
 } from "lucide-react";
 import { isManagerRole } from "@/lib/types";
 
 function PaymentsScreen() {
-  const { orders, refundOrder, voidOrder, sendToKitchen } = useStore();
+  const { orders, refundOrder, voidOrder, sendToKitchen, printKitchenTicket } = useStore();
   const { currentStaff } = useAuth();
   const [checkoutOrder, setCheckoutOrder] = useState<Order | null>(null);
   const [splitOrder, setSplitOrder] = useState<Order | null>(null);
@@ -129,6 +130,12 @@ function PaymentsScreen() {
                           <ChefHat size={13} /> Send to kitchen
                         </button>
                       )}
+                      <button
+                        onClick={() => printKitchenTicket(order.id, { reprint: true })}
+                        className="flex items-center gap-1.5 text-xs font-medium text-cardamom/70 border border-cardamom/20 rounded-full px-3 py-1.5 hover:bg-cardamom/5"
+                      >
+                        <Printer size={13} /> Kitchen ticket
+                      </button>
                       {order.paymentStatus === "unpaid" && (
                         <button
                           onClick={() => setSplitOrder(order)}

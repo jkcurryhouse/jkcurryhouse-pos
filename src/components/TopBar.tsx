@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Wifi, WifiOff, LogOut, Users, AlertTriangle, X, RefreshCw, KeyRound } from "lucide-react";
-import { useState } from "react";
+import { Wifi, WifiOff, LogOut, Users, AlertTriangle, X, RefreshCw, KeyRound, Printer } from "lucide-react";
+import { useEffect, useState } from "react";
+import { kitchenPrintingEnabled, setKitchenPrintingEnabled } from "@/lib/print";
 import { ChangePasswordForm } from "./ChangePasswordForm";
 import { useAuth } from "@/lib/auth";
 import { useConnectivity } from "@/lib/connectivity";
@@ -26,6 +27,12 @@ export function TopBar() {
   const [changingPassword, setChangingPassword] = useState(false);
   const { isOnline, toggleSimulatedOffline } = useConnectivity();
   const { outboxCount: queuedCount, syncErrors, dismissSyncError, refreshNow } = useStore();
+  const [printKitchen, setPrintKitchen] = useState(true);
+  useEffect(() => setPrintKitchen(kitchenPrintingEnabled()), []);
+  const togglePrintKitchen = () => {
+    setKitchenPrintingEnabled(!printKitchen);
+    setPrintKitchen(!printKitchen);
+  };
 
   return (
     <>
@@ -68,6 +75,15 @@ export function TopBar() {
         </button>
         <button onClick={refreshNow} title="Refresh from server" className="p-1.5 rounded-full hover:bg-white/10">
           <RefreshCw size={14} />
+        </button>
+        <button
+          onClick={togglePrintKitchen}
+          title={printKitchen ? "Kitchen tickets print on this till (tap to turn off)" : "Kitchen tickets are OFF on this till (tap to turn on)"}
+          aria-pressed={printKitchen}
+          className={`relative p-1.5 rounded-full hover:bg-white/10 ${printKitchen ? "text-gold-light" : "text-white/35"}`}
+        >
+          <Printer size={15} />
+          {!printKitchen && <span className="absolute left-1 right-1 top-1/2 h-[2px] -rotate-45 bg-chili-light rounded" />}
         </button>
         {currentStaff && (
           <>
