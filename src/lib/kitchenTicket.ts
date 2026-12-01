@@ -54,23 +54,23 @@ export function kitchenTicketHtml(
   return `<!doctype html><html><head><meta charset="utf-8"><title>Kitchen #${order.orderNumber}</title>
 <style>
   ${THERMAL_80MM_CSS}
-  .head { display: flex; justify-content: space-between; align-items: baseline; }
-  .kitchen { font-size: 13px; font-weight: 700; letter-spacing: 2px; }
-  .reprint { font-size: 13px; font-weight: 700; border: 2px solid #000; padding: 0 4px; }
-  .num { font-size: 44px; font-weight: 700; line-height: 1; margin: 1mm 0 2mm; }
-  .num small { font-size: 12px; font-weight: 700; display: block; letter-spacing: 0; }
-  .type { background: #000; color: #fff; font-size: 18px; font-weight: 700; text-align: center; padding: 1.5mm 0; letter-spacing: 1px; }
-  .where { font-size: 16px; font-weight: 700; text-align: center; margin-top: 1.5mm; }
-  .meta { font-size: 12px; text-align: center; margin-top: 1mm; }
-  .sched { border: 3px solid #000; font-size: 18px; font-weight: 700; text-align: center; padding: 1.5mm 0; margin-top: 2mm; }
-  .item { margin: 0 0 2.5mm; }
-  .line { display: flex; gap: 2mm; font-size: 17px; font-weight: 700; line-height: 1.2; }
-  .qty { flex: 0 0 auto; min-width: 9mm; }
+  .head { display: flex; justify-content: space-between; align-items: center; }
+  .kitchen { font-size: 16px; font-weight: 900; letter-spacing: 3px; }
+  .reprint { font-size: 16px; font-weight: 900; border: 3px solid #000; padding: 0 5px; }
+  .num { font-size: 56px; font-weight: 900; line-height: 1; margin: 1mm 0 2mm; }
+  .num small { font-size: 14px; font-weight: 700; display: block; letter-spacing: 0; }
+  .type { border: 4px solid #000; font-size: 24px; font-weight: 900; text-align: center; padding: 1mm 0; letter-spacing: 1px; }
+  .where { font-size: 22px; font-weight: 900; text-align: center; margin-top: 1.5mm; }
+  .meta { font-size: 15px; text-align: center; margin-top: 1mm; }
+  .sched { border: 4px solid #000; font-size: 22px; font-weight: 900; text-align: center; padding: 1mm 0; margin-top: 2mm; }
+  .item { margin: 0 0 3mm; }
+  .line { display: flex; gap: 2mm; font-size: 22px; font-weight: 900; line-height: 1.15; }
+  .qty { flex: 0 0 auto; min-width: 11mm; }
   .name { flex: 1; word-break: break-word; }
-  .detail { font-size: 13px; padding-left: 11mm; }
-  .allergen { font-size: 11px; text-transform: uppercase; }
-  .note { border: 2px solid #000; padding: 1.5mm; font-size: 14px; font-weight: 700; margin-top: 2mm; }
-  .foot { display: flex; justify-content: space-between; font-size: 12px; margin-top: 2mm; }
+  .detail { font-size: 17px; font-weight: 700; padding-left: 13mm; margin-top: 0.5mm; }
+  .allergen { font-size: 15px; text-transform: uppercase; }
+  .note { border: 3px solid #000; padding: 1.5mm; font-size: 18px; font-weight: 900; margin-top: 2mm; }
+  .foot { display: flex; justify-content: space-between; font-size: 14px; margin-top: 2mm; }
 </style></head><body>
   <div class="head"><span class="kitchen">KITCHEN</span>${opts.reprint ? '<span class="reprint">REPRINT</span>' : ""}</div>
   <div class="num">#${order.orderNumber}${opts.provisionalNumber ? "<small>(temporary no. — till offline)</small>" : ""}</div>

@@ -16,12 +16,12 @@ export function receiptHeaderHtml(settings: RestaurantSettings | null) {
     settings?.vatNumber ? `VAT Reg. No. ${settings.vatNumber}` : "",
   ].filter(Boolean);
   return `<h1>${esc(heading)}</h1>${
-    lines.length ? `<p style="font-size:10px;color:#555;margin:0 0 6px">${lines.map(esc).join("<br/>")}</p>` : ""
+    lines.length ? `<p style="font-size:14px;margin:0 0 6px">${lines.map(esc).join("<br/>")}</p>` : ""
   }`;
 }
 
 export function receiptFooterHtml(settings: RestaurantSettings | null) {
   return settings?.receiptFooter
-    ? `<p style="text-align:center;margin-top:10px;font-size:11px">${esc(settings.receiptFooter)}</p>`
+    ? `<p style="text-align:center;margin-top:10px;font-size:15px">${esc(settings.receiptFooter)}</p>`
     : "";
 }

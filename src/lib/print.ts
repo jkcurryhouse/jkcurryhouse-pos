@@ -39,17 +39,25 @@ export function printHtml(html: string) {
 export const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-/** Shared page setup for the 80mm thermal printer: 72mm printable width, black only. */
+/**
+ * Shared page setup for 58/80mm thermal printers.
+ * - No fixed page size: the content fills whatever paper width the printer driver reports
+ *   (a fixed 80mm page on a 72mm printable area made Chrome shrink the whole ticket).
+ * - Bold sans-serif, pure black, no greys or thin/dashed lines: thermal heads print thin
+ *   strokes and anti-aliased grey edges faintly or dotted.
+ * - No background colours, so nothing disappears when "Background graphics" is off.
+ */
 export const THERMAL_80MM_CSS = `
-  @page { size: 80mm auto; margin: 0; }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; background: #fff; color: #000; }
-  body { width: 80mm; padding: 3mm 4mm 6mm; font-family: "Courier New", Courier, ui-monospace, monospace;
-         font-size: 12px; line-height: 1.3; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .rule { border-top: 1px dashed #000; margin: 2mm 0; }
-  .rule.solid { border-top: 2px solid #000; }
+  @page { margin: 0; }
+  * { box-sizing: border-box; color: #000 !important; background: transparent !important; }
+  html, body { margin: 0; padding: 0; }
+  body { width: 100%; padding: 1mm 1.5mm 4mm; font-family: Arial, Helvetica, "Liberation Sans", sans-serif;
+         font-size: 15px; font-weight: 700; line-height: 1.25;
+         -webkit-font-smoothing: none; font-smooth: never; text-rendering: geometricPrecision; }
+  .rule { border-top: 2px solid #000; margin: 2mm 0; }
+  .rule.solid { border-top: 3px solid #000; }
   .c { text-align: center; }
-  .b { font-weight: 700; }
+  .b { font-weight: 900; }
 `;
 
 /** Per-device switch: does this till print kitchen tickets? (Each terminal decides for itself.) */

@@ -1,5 +1,6 @@
 "use client";
 
+import { THERMAL_80MM_CSS } from "@/lib/print";
 import { useMemo, useState } from "react";
 import { Order, PaymentMethod } from "@/lib/types";
 import { useStore } from "@/lib/store";
@@ -188,13 +189,13 @@ export function CheckoutDrawer({ order, onClose }: { order: Order; onClose: () =
         <head>
           <title>${kind === "bill" ? "Bill" : "Receipt"} #${order.orderNumber}</title>
           <style>
-            body { font-family: ui-monospace, monospace; padding: 16px; width: 280px; }
-            h1 { font-size: 16px; margin: 0 0 4px; }
-            p { font-size: 11px; margin: 0 0 8px; color: #444; }
-            table { width: 100%; font-size: 12px; border-collapse: collapse; }
-            td { padding: 2px 0; }
-            .totals td { border-top: 1px dashed #999; padding-top: 6px; }
-            .grand { font-weight: bold; font-size: 14px; }
+            ${THERMAL_80MM_CSS}
+            h1 { font-size: 22px; font-weight: 900; margin: 0 0 4px; }
+            p { font-size: 15px; margin: 0 0 8px; }
+            table { width: 100%; font-size: 16px; font-weight: 700; border-collapse: collapse; }
+            td { padding: 2px 0; vertical-align: top; }
+            .totals td { border-top: 2px solid #000; padding-top: 6px; }
+            .grand { font-weight: 900; font-size: 20px; }
           </style>
         </head>
         <body>
