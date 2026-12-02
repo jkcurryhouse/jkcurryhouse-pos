@@ -78,10 +78,13 @@ export function CartPanel() {
   const discountAmount = draftDiscount?.amount ?? 0;
   const netTotal = Math.max(0, subtotal - discountAmount);
   const vat = netTotal - netTotal / (1 + VAT_RATE);
+  // Takeaway only needs a name and phone; delivery also needs the postcode and address.
+  const hasDeliveryAddress =
+    !!draftCustomer && !!draftCustomer.postcode?.trim() && !!draftCustomer.addressLine1?.trim();
   const canSubmit =
     draftLines.length > 0 &&
     (orderType !== "dine-in" || tableNumbers.length > 0) &&
-    (orderType !== "delivery" || draftCustomer !== null);
+    (orderType !== "delivery" || hasDeliveryAddress);
 
   function handleSubmit() {
     setLastSentWasScheduled(draftScheduledFor);
@@ -216,11 +219,14 @@ export function CartPanel() {
                     <span className="block text-sm font-medium truncate">
                       {draftCustomer.name} · {draftCustomer.phone}
                     </span>
-                    {orderType === "delivery" && (
-                      <span className="block text-xs text-cardamom/50 truncate">
-                        {draftCustomer.addressLine1}, {draftCustomer.postcode}
-                      </span>
-                    )}
+                    {orderType === "delivery" &&
+                      (hasDeliveryAddress ? (
+                        <span className="block text-xs text-cardamom/50 truncate">
+                          {draftCustomer.addressLine1}, {draftCustomer.postcode}
+                        </span>
+                      ) : (
+                        <span className="block text-xs text-chili font-medium">Tap to add delivery address</span>
+                      ))}
                   </span>
                 </button>
                 <button
@@ -427,9 +433,9 @@ export function CartPanel() {
         {orderType === "dine-in" && tableNumbers.length === 0 && draftLines.length > 0 && (
           <p className="text-xs text-chili text-center pt-1">Add a table number to send</p>
         )}
-        {orderType === "delivery" && !draftCustomer && draftLines.length > 0 && (
+        {orderType === "delivery" && !hasDeliveryAddress && draftLines.length > 0 && (
           <p className="text-xs text-chili text-center pt-1">
-            Add customer details and delivery address to send
+            {draftCustomer ? "Add the delivery address to send" : "Add customer details and delivery address to send"}
           </p>
         )}
       </div>
@@ -439,6 +445,7 @@ export function CartPanel() {
       )}
       {customerOpen && (
         <CustomerDetailsModal
+          needsAddress={orderType === "delivery"}
           onClose={() => setCustomerOpen(false)}
           onSave={(details) => {
             setDraftCustomer(details);

@@ -9,7 +9,10 @@ import { X, User, Search, MapPin, Loader2, CheckCircle2 } from "lucide-react";
 export function CustomerDetailsModal({
   onClose,
   onSave,
+  needsAddress = true,
 }: {
+  /** Delivery needs postcode + address; takeaway only needs name and phone. */
+  needsAddress?: boolean;
   onClose: () => void;
   onSave: (details: CustomerContactSnapshot) => void;
 }) {
@@ -52,19 +55,19 @@ export function CustomerDetailsModal({
   const canSave =
     name.trim().length > 0 &&
     phone.trim().length >= 7 &&
-    postcode.trim().length > 0 &&
-    addressLine1.trim().length > 0 &&
-    street.trim().length > 0;
+    (!needsAddress ||
+      (postcode.trim().length > 0 && addressLine1.trim().length > 0 && street.trim().length > 0));
 
   function handleSave() {
     if (!canSave) return;
     onSave({
       name: name.trim(),
       phone: phone.trim(),
-      postcode: postcode.trim().toUpperCase(),
-      addressLine1: addressLine1.trim(),
-      street: street.trim(),
-      town: town.trim() || undefined,
+      // Takeaway: keep any address already on file for a returning customer, but don't ask for one.
+      postcode: needsAddress ? postcode.trim().toUpperCase() : draftCustomer?.postcode ?? "",
+      addressLine1: needsAddress ? addressLine1.trim() : draftCustomer?.addressLine1 ?? "",
+      street: needsAddress ? street.trim() : draftCustomer?.street ?? "",
+      town: needsAddress ? town.trim() || undefined : draftCustomer?.town,
     });
   }
 
@@ -114,6 +117,8 @@ export function CustomerDetailsModal({
             )}
           </div>
 
+          {needsAddress && (
+            <>
           <div>
             <label className="text-xs font-semibold text-cardamom/50 uppercase tracking-wide">
               Postcode
@@ -205,6 +210,9 @@ export function CustomerDetailsModal({
             </div>
           )}
 
+            </>
+          )}
+
           <button
             onClick={handleSave}
             disabled={!canSave}
@@ -213,7 +221,7 @@ export function CustomerDetailsModal({
             Save customer details
           </button>
           <p className="text-[11px] text-cardamom/40 text-center leading-snug">
-            Used for this order&apos;s delivery/receipt and, only for orders taken here, to recognise
+            Used for this order&apos;s {needsAddress ? "delivery/receipt" : "collection/receipt"} and, only for orders taken here, to recognise
             returning customers for offers. GDPR: not used for marketing without separate consent.
           </p>
         </div>
