@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import { Order } from "@/lib/types";
-import { rawSubtotal, vatPortion } from "@/lib/billing";
+import { rawSubtotal, vatPortion, vatLabel } from "@/lib/billing";
 import {
   X,
   Minus,
@@ -279,7 +279,8 @@ function SeatPayment({
   const [paid, setPaid] = useState(false);
   const [changeGiven, setChangeGiven] = useState(0);
 
-  const vat = vatPortion(seatNet);
+  const vatRate = settings?.vatRatePercent ?? 20;
+  const vat = vatPortion(seatNet, vatRate);
   const seatItems = order.items
     .map((item) => ({ item, qty: assignment[item.lineId]?.[seatIndex] ?? 0 }))
     .filter((x) => x.qty > 0);
@@ -328,7 +329,7 @@ function SeatPayment({
         })),
         rows,
         grand: { label: "TOTAL PAID", amount: due },
-        vat: { ratePercent: settings?.vatRatePercent ?? 20, amount: vat },
+        vat: { ratePercent: vatRate, amount: vat },
       })
     );
   }
@@ -374,10 +375,12 @@ function SeatPayment({
           </div>
         ))}
       </div>
-      <div className="text-xs text-cardamom/40 flex justify-between border-t border-cardamom/10 pt-2">
-        <span>incl. VAT (20%)</span>
-        <span className="tabular-nums">£{vat.toFixed(2)}</span>
-      </div>
+      {vatRate > 0 && (
+        <div className="text-xs text-cardamom/40 flex justify-between border-t border-cardamom/10 pt-2">
+          <span>incl. VAT ({vatLabel(vatRate)})</span>
+          <span className="tabular-nums">£{vat.toFixed(2)}</span>
+        </div>
+      )}
 
       <div>
         <div className="text-xs font-semibold uppercase tracking-wide text-cardamom/50 mb-2">Tip</div>

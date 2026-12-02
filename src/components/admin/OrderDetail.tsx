@@ -1,12 +1,13 @@
 "use client";
 
 import type { Order, AuditLogEntry } from "@/lib/types";
-import { netSubtotal, rawSubtotal, serviceChargeAmount, vatPortion } from "@/lib/billing";
+import { netSubtotal, rawSubtotal, serviceChargeAmount, vatPortion, vatLabel } from "@/lib/billing";
 import { useStore } from "@/lib/store";
 import { Badge, Modal, fmtDateTime, gbp, paymentTone, useAdminData } from "./ui";
 
 export function OrderDetail({ orderId, onClose }: { orderId: string; onClose: () => void }) {
-  const { staffNameById } = useStore();
+  const { staffNameById, settings } = useStore();
+  const vatRate = settings?.vatRatePercent ?? 20;
   const { data, error } = useAdminData<{ order: Order; mergedFrom: number[]; audit: AuditLogEntry[] }>(`/api/admin/orders/${orderId}`);
   const o = data?.order;
   return (
@@ -61,7 +62,7 @@ export function OrderDetail({ orderId, onClose }: { orderId: string; onClose: ()
               o.serviceChargePercent ? [`Service ${o.serviceChargePercent}%`, gbp(serviceChargeAmount(o))] : null,
               o.tip ? ["Tip", gbp(o.tip)] : null,
               ["Total", gbp(netSubtotal(o) + serviceChargeAmount(o) + o.tip)],
-              ["incl. VAT", gbp(vatPortion(netSubtotal(o)))],
+              vatRate > 0 ? [`incl. VAT (${vatLabel(vatRate)})`, gbp(vatPortion(netSubtotal(o) + serviceChargeAmount(o), vatRate))] : null,
             ]
               .filter(Boolean)
               .map((r) => (

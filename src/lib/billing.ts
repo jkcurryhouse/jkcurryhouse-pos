@@ -27,10 +27,16 @@ export function serviceChargeAmount(
   return +(netSubtotal(order) * (pct / 100)).toFixed(2);
 }
 
-/** VAT portion of a VAT-inclusive amount at the standard rate. */
-export function vatPortion(amount: number): number {
-  return amount - amount / (1 + VAT_RATE);
+/** VAT portion of a VAT-inclusive amount. Uses the rate from Admin → Settings
+ * (pass settings.vatRatePercent); 0 means no VAT is charged or shown. */
+export function vatPortion(amount: number, ratePercent: number = VAT_RATE * 100): number {
+  const r = Number.isFinite(ratePercent) ? Math.max(0, ratePercent) / 100 : VAT_RATE;
+  if (r === 0) return 0;
+  return amount - amount / (1 + r);
 }
+
+/** "20%", "12.5%", "0%". */
+export const vatLabel = (ratePercent: number) => `${+ratePercent.toFixed(2)}%`;
 
 /** Amount already paid toward the item total (excludes tip, which is tracked separately). */
 export function amountPaidForItems(order: Pick<Order, "payments">): number {

@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { Order, PaymentMethod } from "@/lib/types";
 import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
-import { rawSubtotal, amountDueForItems, vatPortion } from "@/lib/billing";
+import { rawSubtotal, amountDueForItems, vatPortion, vatLabel } from "@/lib/billing";
 import { X, CreditCard, Banknote, CheckCircle2, Printer } from "lucide-react";
 
 const TIP_PRESETS = [0, 0.1, 0.125, 0.15];
@@ -88,7 +88,8 @@ export function CheckoutDrawer({ order, onClose }: { order: Order; onClose: () =
   // committed yet), so this session's chosen % is added on top. After a
   // payment, itemsDue already has the locked-in service charge folded in.
   const subtotal = canEditServiceCharge ? +(itemsDue + serviceChargeDue).toFixed(2) : itemsDue;
-  const vat = vatPortion(subtotal);
+  const vatRate = settings?.vatRatePercent ?? 20;
+  const vat = vatPortion(subtotal, vatRate);
 
   const [tipPct, setTipPct] = useState<number | null>(0);
   const [customTip, setCustomTip] = useState("");
@@ -181,7 +182,7 @@ export function CheckoutDrawer({ order, onClose }: { order: Order; onClose: () =
         })),
         rows,
         grand: kind === "bill" ? { label: "TOTAL DUE", amount: subtotal } : { label: "TOTAL PAID", amount: total },
-        vat: { ratePercent: settings?.vatRatePercent ?? 20, amount: vat },
+        vat: { ratePercent: vatRate, amount: vat },
         payments,
       })
     );
@@ -274,10 +275,12 @@ export function CheckoutDrawer({ order, onClose }: { order: Order; onClose: () =
                     <span className="tabular-nums">−£{paidTowardItems.toFixed(2)}</span>
                   </div>
                 )}
-                <div className="flex justify-between text-xs text-cardamom/40">
-                  <span>incl. VAT (20%) on balance</span>
-                  <span className="tabular-nums">£{vat.toFixed(2)}</span>
-                </div>
+                {vatRate > 0 && (
+                  <div className="flex justify-between text-xs text-cardamom/40">
+                    <span>incl. VAT ({vatLabel(vatRate)}) on balance</span>
+                    <span className="tabular-nums">£{vat.toFixed(2)}</span>
+                  </div>
+                )}
               </div>
 
               <div>

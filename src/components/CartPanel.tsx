@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import { OrderType } from "@/lib/types";
+import { vatPortion, vatLabel } from "@/lib/billing";
 import { DiscountModal } from "./DiscountModal";
 import { CustomerDetailsModal } from "./CustomerDetailsModal";
 import {
@@ -26,7 +27,6 @@ const ORDER_TYPES: { id: OrderType; label: string; icon: typeof UtensilsCrossed 
   { id: "delivery", label: "Delivery", icon: Bike },
 ];
 
-const VAT_RATE = 0.2;
 const SCHEDULE_PRESETS_MIN = [15, 30, 45, 60];
 
 function formatReadyTime(ms: number) {
@@ -52,6 +52,7 @@ export function CartPanel() {
     updateDraftQuantity,
     submitOrder,
     clearDraftDiscount,
+    settings,
   } = useStore();
   const { currentStaff } = useAuth();
   const [justSubmitted, setJustSubmitted] = useState(false);
@@ -77,7 +78,8 @@ export function CartPanel() {
   );
   const discountAmount = draftDiscount?.amount ?? 0;
   const netTotal = Math.max(0, subtotal - discountAmount);
-  const vat = netTotal - netTotal / (1 + VAT_RATE);
+  const vatRate = settings?.vatRatePercent ?? 20;
+  const vat = vatPortion(netTotal, vatRate);
   // Takeaway only needs a name and phone; delivery also needs the postcode and address.
   const hasDeliveryAddress =
     !!draftCustomer && !!draftCustomer.postcode?.trim() && !!draftCustomer.addressLine1?.trim();
@@ -400,10 +402,12 @@ export function CartPanel() {
             <span className="tabular-nums">−£{discountAmount.toFixed(2)}</span>
           </div>
         )}
-        <div className="flex justify-between text-xs text-cardamom/40">
-          <span>incl. VAT (20%)</span>
-          <span className="tabular-nums">£{vat.toFixed(2)}</span>
-        </div>
+        {vatRate > 0 && (
+          <div className="flex justify-between text-xs text-cardamom/40">
+            <span>incl. VAT ({vatLabel(vatRate)})</span>
+            <span className="tabular-nums">£{vat.toFixed(2)}</span>
+          </div>
+        )}
         <div className="flex justify-between text-sm font-semibold pt-1">
           <span>
             Total

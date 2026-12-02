@@ -113,7 +113,7 @@ export function customerReceiptHtml(r: ReceiptInput) {
   <div class="rule thick"></div>
   ${row(esc(r.grand.label), money(r.grand.amount), "grand")}
   <div class="rule thick"></div>
-  ${row(`Includes VAT @ ${r.vat.ratePercent}%`, money(r.vat.amount), "vat")}
+  ${r.vat.ratePercent > 0 ? row(`Includes VAT @ ${+r.vat.ratePercent.toFixed(2)}%`, money(r.vat.amount), "vat") : ""}
 
   ${
     r.payments?.length
