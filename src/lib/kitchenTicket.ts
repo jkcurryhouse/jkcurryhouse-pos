@@ -55,22 +55,22 @@ export function kitchenTicketHtml(
 <style>
   ${THERMAL_80MM_CSS}
   .head { display: flex; justify-content: space-between; align-items: center; }
-  .kitchen { font-size: 16px; font-weight: 900; letter-spacing: 3px; }
-  .reprint { font-size: 16px; font-weight: 900; border: 3px solid #000; padding: 0 5px; }
-  .num { font-size: 56px; font-weight: 900; line-height: 1; margin: 1mm 0 2mm; }
-  .num small { font-size: 14px; font-weight: 700; display: block; letter-spacing: 0; }
-  .type { border: 4px solid #000; font-size: 24px; font-weight: 900; text-align: center; padding: 1mm 0; letter-spacing: 1px; }
-  .where { font-size: 22px; font-weight: 900; text-align: center; margin-top: 1.5mm; }
-  .meta { font-size: 15px; text-align: center; margin-top: 1mm; }
-  .sched { border: 4px solid #000; font-size: 22px; font-weight: 900; text-align: center; padding: 1mm 0; margin-top: 2mm; }
+  .kitchen { font-size: 1.1rem; font-weight: 900; letter-spacing: 0.25em; }
+  .reprint { font-size: 1.1rem; font-weight: 900; border: 3px solid #000; padding: 0 0.35rem; }
+  .num { font-size: 4rem; font-weight: 900; line-height: 1; margin: 1mm 0 2mm; }
+  .num small { font-size: 1rem; font-weight: 700; display: block; }
+  .type { border: 4px solid #000; font-size: 1.7rem; font-weight: 900; text-align: center; padding: 1mm 0; letter-spacing: 0.06em; }
+  .where { font-size: 1.55rem; font-weight: 900; text-align: center; margin-top: 1.5mm; }
+  .meta { font-size: 1.05rem; text-align: center; margin-top: 1mm; }
+  .sched { border: 4px solid #000; font-size: 1.55rem; font-weight: 900; text-align: center; padding: 1mm 0; margin-top: 2mm; }
   .item { margin: 0 0 3mm; }
-  .line { display: flex; gap: 2mm; font-size: 22px; font-weight: 900; line-height: 1.15; }
-  .qty { flex: 0 0 auto; min-width: 11mm; }
+  .line { display: flex; gap: 2mm; font-size: 1.55rem; font-weight: 900; line-height: 1.15; }
+  .qty { flex: 0 0 auto; min-width: 2.4rem; }
   .name { flex: 1; word-break: break-word; }
-  .detail { font-size: 17px; font-weight: 700; padding-left: 13mm; margin-top: 0.5mm; }
-  .allergen { font-size: 15px; text-transform: uppercase; }
-  .note { border: 3px solid #000; padding: 1.5mm; font-size: 18px; font-weight: 900; margin-top: 2mm; }
-  .foot { display: flex; justify-content: space-between; font-size: 14px; margin-top: 2mm; }
+  .detail { font-size: 1.2rem; font-weight: 700; padding-left: calc(2.4rem + 2mm); margin-top: 0.5mm; }
+  .allergen { font-size: 1.05rem; text-transform: uppercase; }
+  .note { border: 3px solid #000; padding: 1.5mm; font-size: 1.3rem; font-weight: 900; margin-top: 2mm; }
+  .foot { display: flex; justify-content: space-between; font-size: 1rem; margin-top: 2mm; }
 </style></head><body>
   <div class="head"><span class="kitchen">KITCHEN</span>${opts.reprint ? '<span class="reprint">REPRINT</span>' : ""}</div>
   <div class="num">#${order.orderNumber}${opts.provisionalNumber ? "<small>(temporary no. — till offline)</small>" : ""}</div>
@@ -84,7 +84,7 @@ export function kitchenTicketHtml(
       ? `<div class="sched">READY FOR ${londonTime(order.scheduledFor, { hour: "2-digit", minute: "2-digit" })}</div>`
       : ""
   }
-  <div class="rule solid"></div>
+  <div class="rule thick"></div>
   ${items}
   ${order.customerNote ? `<div class="note">NOTE: ${esc(order.customerNote)}</div>` : ""}
   <div class="rule"></div>

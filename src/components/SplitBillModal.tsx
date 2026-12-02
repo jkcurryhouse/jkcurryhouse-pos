@@ -1,10 +1,10 @@
 "use client";
 
-import { THERMAL_80MM_CSS } from "@/lib/print";
+import { printHtml } from "@/lib/print";
+import { customerReceiptHtml, londonDateTime, type ReceiptRow } from "@/lib/customerReceipt";
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
-import { receiptHeaderHtml, receiptFooterHtml } from "@/lib/receipt";
 import { Order } from "@/lib/types";
 import { rawSubtotal, vatPortion } from "@/lib/billing";
 import {
@@ -308,37 +308,29 @@ function SeatPayment({
   }
 
   function printSeatReceipt() {
-    const win = window.open("", "_blank", "width=380,height=640");
-    if (!win) return;
-    const lines = seatItems
-      .map(
-        ({ item, qty }) =>
-          `<tr><td>${qty}× ${item.name}</td><td style="text-align:right">£${(
-            qty * item.unitPrice
-          ).toFixed(2)}</td></tr>`
-      )
-      .join("");
-    win.document.write(`
-      <html><head><title>Seat ${seatIndex + 1} receipt</title>
-      <style>${THERMAL_80MM_CSS}
-            h1 { font-size: 22px; font-weight: 900; margin: 0 0 4px; }
-            p { font-size: 15px; margin: 0 0 8px; }
-            table { width: 100%; font-size: 16px; font-weight: 700; border-collapse: collapse; }
-            td { padding: 2px 0; vertical-align: top; }
-            .totals td { border-top: 2px solid #000; padding-top: 6px; }
-            .grand { font-weight: 900; font-size: 20px; }</style>
-      </head><body>
-      ${receiptHeaderHtml(settings)}
-      <p>Order #${order.orderNumber} · Seat ${seatIndex + 1} of ${seatCount}<br/>${new Date().toLocaleString()}</p>
-      <table>${lines}</table>
-      <table class="totals">
-        <tr><td>incl. VAT (20%)</td><td style="text-align:right">£${vat.toFixed(2)}</td></tr>
-        <tr><td>Tip</td><td style="text-align:right">£${tip.toFixed(2)}</td></tr>
-        <tr class="grand"><td>Total paid</td><td style="text-align:right">£${due.toFixed(2)}</td></tr>
-      </table>${receiptFooterHtml(settings)}</body></html>
-    `);
-    win.document.close();
-    win.print();
+    const rows: ReceiptRow[] = [{ label: "Subtotal", amount: seatNet }];
+    if (tip > 0) rows.push({ label: "Tip", amount: tip });
+    printHtml(
+      customerReceiptHtml({
+        settings,
+        title: `SEAT ${seatIndex + 1} OF ${seatCount}`,
+        meta: [
+          ["Order no.", `#${order.orderNumber}`],
+          ...(order.tableNumbers?.length ? ([["Table", order.tableNumbers.join(", ")]] as [string, string][]) : []),
+          ["Date", londonDateTime()],
+          ...(order.staffName ? ([["Served by", order.staffName.split(" ")[0]]] as [string, string][]) : []),
+        ],
+        lines: seatItems.map(({ item, qty }) => ({
+          qty,
+          name: item.name,
+          amount: qty * item.unitPrice,
+          details: (item.modifiers ?? []).map((m) => `+ ${m.optionLabel}`),
+        })),
+        rows,
+        grand: { label: "TOTAL PAID", amount: due },
+        vat: { ratePercent: settings?.vatRatePercent ?? 20, amount: vat },
+      })
+    );
   }
 
   if (paid) {

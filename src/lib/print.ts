@@ -10,9 +10,13 @@
 export function printHtml(html: string) {
   if (typeof window === "undefined") return;
   (window as unknown as { __jkLastPrint?: string }).__jkLastPrint = html; // handy for support/tests
+  const widthMm = paperWidthMm();
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
-  Object.assign(frame.style, { position: "fixed", right: "0", bottom: "0", width: "0", height: "0", border: "0", visibility: "hidden" });
+  // Lay the ticket out at the real paper width so we can measure its true length.
+  Object.assign(frame.style, {
+    position: "fixed", left: "-10000px", top: "0", width: `${widthMm}mm`, height: "100px", border: "0", visibility: "hidden",
+  });
   document.body.appendChild(frame);
   const doc = frame.contentDocument;
   const win = frame.contentWindow;
@@ -23,39 +27,66 @@ export function printHtml(html: string) {
   doc.open();
   doc.write(html);
   doc.close();
+  // Scale all text with the paper: 14px base on 80mm, ~17.5px on 100mm, 11px on 58mm.
+  doc.documentElement.style.fontSize = `${Math.max(11, (widthMm / 80) * 14).toFixed(2)}px`;
   const cleanup = () => setTimeout(() => frame.remove(), 1000);
   win.addEventListener("afterprint", cleanup, { once: true });
-  // give fonts/layout a moment, then print
-  setTimeout(() => {
+  const go = () => {
+    // Page = exactly paper width × content length, so a roll printer feeds only what it needs
+    // and Chrome never scales the ticket to fit A4/Letter.
+    const heightPx = Math.ceil(doc.body.getBoundingClientRect().height);
+    const heightMm = Math.max(40, Math.ceil((heightPx * 25.4) / 96) + 4);
+    const style = doc.createElement("style");
+    style.textContent = `@page { size: ${widthMm}mm ${heightMm}mm; margin: 0; }`;
+    doc.head.appendChild(style);
     try {
       win.focus();
       win.print();
     } finally {
       setTimeout(() => frame.isConnected && frame.remove(), 60_000);
     }
-  }, 150);
+  };
+  // wait for fonts/layout, then print
+  const ready = (doc as Document & { fonts?: FontFaceSet }).fonts?.ready ?? Promise.resolve();
+  ready.then(() => setTimeout(go, 100), () => setTimeout(go, 100));
+}
+
+/** Paper width of this till's receipt printer (per device): 58, 80 or 100 mm. */
+const PAPER_KEY = "jkpos-paper-width-mm";
+export const PAPER_WIDTHS = [58, 80, 100] as const;
+export function paperWidthMm(): number {
+  try {
+    const v = Number(window.localStorage.getItem(PAPER_KEY));
+    return (PAPER_WIDTHS as readonly number[]).includes(v) ? v : 80;
+  } catch {
+    return 80;
+  }
+}
+export function setPaperWidthMm(mm: number) {
+  try {
+    window.localStorage.setItem(PAPER_KEY, String(mm));
+  } catch {}
 }
 
 export const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /**
- * Shared page setup for 58/80mm thermal printers.
- * - No fixed page size: the content fills whatever paper width the printer driver reports
- *   (a fixed 80mm page on a 72mm printable area made Chrome shrink the whole ticket).
- * - Bold sans-serif, pure black, no greys or thin/dashed lines: thermal heads print thin
- *   strokes and anti-aliased grey edges faintly or dotted.
- * - No background colours, so nothing disappears when "Background graphics" is off.
+ * Shared page setup for thermal printers (58/80/100mm). Sizes are in rem so everything
+ * scales with the paper width (printHtml sets the root size); the page size itself is set
+ * by printHtml to paper width × measured length.
+ * Pure black, bold, solid lines only: thermal heads print greys and hairlines faintly.
  */
 export const THERMAL_80MM_CSS = `
-  @page { margin: 0; }
   * { box-sizing: border-box; color: #000 !important; background: transparent !important; }
+  html { font-size: 14px; }
   html, body { margin: 0; padding: 0; }
-  body { width: 100%; padding: 1mm 1.5mm 4mm; font-family: Arial, Helvetica, "Liberation Sans", sans-serif;
-         font-size: 15px; font-weight: 700; line-height: 1.25;
-         -webkit-font-smoothing: none; font-smooth: never; text-rendering: geometricPrecision; }
-  .rule { border-top: 2px solid #000; margin: 2mm 0; }
-  .rule.solid { border-top: 3px solid #000; }
+  body { width: 100%; padding: 2mm 3mm 3mm; font-family: Arial, Helvetica, "Liberation Sans", sans-serif;
+         font-size: 1rem; font-weight: 700; line-height: 1.3;
+         -webkit-font-smoothing: none; text-rendering: geometricPrecision; }
+  .rule { border-top: 2px solid #000; margin: 2.5mm 0; }
+  .rule.thick { border-top: 4px solid #000; }
+  .rule.double { border-top: 6px double #000; }
   .c { text-align: center; }
   .b { font-weight: 900; }
 `;

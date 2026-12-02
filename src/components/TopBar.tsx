@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Wifi, WifiOff, LogOut, Users, AlertTriangle, X, RefreshCw, KeyRound, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
-import { kitchenPrintingEnabled, setKitchenPrintingEnabled } from "@/lib/print";
+import { kitchenPrintingEnabled, setKitchenPrintingEnabled, paperWidthMm, setPaperWidthMm, PAPER_WIDTHS } from "@/lib/print";
 import { ChangePasswordForm } from "./ChangePasswordForm";
 import { useAuth } from "@/lib/auth";
 import { useConnectivity } from "@/lib/connectivity";
@@ -28,7 +28,12 @@ export function TopBar() {
   const { isOnline, toggleSimulatedOffline } = useConnectivity();
   const { outboxCount: queuedCount, syncErrors, dismissSyncError, refreshNow } = useStore();
   const [printKitchen, setPrintKitchen] = useState(true);
-  useEffect(() => setPrintKitchen(kitchenPrintingEnabled()), []);
+  const [paperMm, setPaperMm] = useState(80);
+  const [printerMenu, setPrinterMenu] = useState(false);
+  useEffect(() => {
+    setPrintKitchen(kitchenPrintingEnabled());
+    setPaperMm(paperWidthMm());
+  }, []);
   const togglePrintKitchen = () => {
     setKitchenPrintingEnabled(!printKitchen);
     setPrintKitchen(!printKitchen);
@@ -76,15 +81,46 @@ export function TopBar() {
         <button onClick={refreshNow} title="Refresh from server" className="p-1.5 rounded-full hover:bg-white/10">
           <RefreshCw size={14} />
         </button>
-        <button
-          onClick={togglePrintKitchen}
-          title={printKitchen ? "Kitchen tickets print on this till (tap to turn off)" : "Kitchen tickets are OFF on this till (tap to turn on)"}
-          aria-pressed={printKitchen}
-          className={`relative p-1.5 rounded-full hover:bg-white/10 ${printKitchen ? "text-gold-light" : "text-white/35"}`}
-        >
-          <Printer size={15} />
-          {!printKitchen && <span className="absolute left-1 right-1 top-1/2 h-[2px] -rotate-45 bg-chili-light rounded" />}
-        </button>
+        <div className="relative">
+          <button
+            onClick={() => setPrinterMenu((v) => !v)}
+            title="Printer settings for this till"
+            aria-expanded={printerMenu}
+            className={`relative p-1.5 rounded-full hover:bg-white/10 ${printKitchen ? "text-gold-light" : "text-white/35"}`}
+          >
+            <Printer size={15} />
+            {!printKitchen && <span className="absolute left-1 right-1 top-1/2 h-[2px] -rotate-45 bg-chili-light rounded" />}
+          </button>
+          {printerMenu && (
+            <>
+              <button className="fixed inset-0 z-[60] cursor-default" aria-label="Close" onClick={() => setPrinterMenu(false)} />
+              <div className="absolute right-0 top-9 z-[61] w-64 rounded-xl bg-ivory text-cardamom shadow-ticket p-3 text-sm">
+                <p className="font-semibold mb-2">Printer (this till only)</p>
+                <label className="flex items-center justify-between gap-2 py-1.5">
+                  <span>Print kitchen tickets</span>
+                  <input type="checkbox" checked={printKitchen} onChange={togglePrintKitchen} className="w-4 h-4 accent-chili" />
+                </label>
+                <p className="mt-2 mb-1.5 text-xs text-cardamom/60">Paper roll width</p>
+                <div className="flex gap-1.5">
+                  {PAPER_WIDTHS.map((w) => (
+                    <button
+                      key={w}
+                      onClick={() => {
+                        setPaperWidthMm(w);
+                        setPaperMm(w);
+                      }}
+                      className={`flex-1 rounded-lg border py-1.5 text-xs font-semibold ${
+                        paperMm === w ? "bg-onyx text-ivory border-onyx" : "border-cardamom/20 hover:bg-cardamom/5"
+                      }`}
+                    >
+                      {w}mm
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
         {currentStaff && (
           <>
             <span className="hidden sm:inline font-medium">{currentStaff.name}</span>

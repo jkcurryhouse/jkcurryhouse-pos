@@ -1,11 +1,11 @@
 "use client";
 
-import { THERMAL_80MM_CSS } from "@/lib/print";
+import { printHtml } from "@/lib/print";
+import { customerReceiptHtml, londonDateTime, type ReceiptRow } from "@/lib/customerReceipt";
 import { useMemo, useState } from "react";
 import { Order, PaymentMethod } from "@/lib/types";
 import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
-import { receiptHeaderHtml, receiptFooterHtml } from "@/lib/receipt";
 import { rawSubtotal, amountDueForItems, vatPortion } from "@/lib/billing";
 import { X, CreditCard, Banknote, CheckCircle2, Printer } from "lucide-react";
 
@@ -25,6 +25,22 @@ interface PendingPayment {
   amount: number;
   cashTendered?: number;
   changeGiven?: number;
+}
+
+function orderMeta(order: Order, label: string): [string, string][] {
+  const meta: [string, string][] = [[label, `#${order.orderNumber}`]];
+  meta.push(["Type", order.orderType === "dine-in" ? "Dine in" : order.orderType === "takeaway" ? "Takeaway" : "Delivery"]);
+  if (order.tableNumbers?.length) meta.push([order.tableNumbers.length > 1 ? "Tables" : "Table", order.tableNumbers.join(", ")]);
+  if (order.guestCount) meta.push(["Guests", String(order.guestCount)]);
+  meta.push(["Date", londonDateTime()]);
+  if (order.staffName) meta.push(["Served by", order.staffName.split(" ")[0]]);
+  return meta;
+}
+
+function lineDetails(i: Order["items"][number]): string[] {
+  const d = (i.modifiers ?? []).map((m) => `+ ${m.optionLabel}`);
+  if (i.spiceLevel) d.push(`Spice: ${i.spiceLevel.replace("-", " ")}`);
+  return d;
 }
 
 export function CheckoutDrawer({ order, onClose }: { order: Order; onClose: () => void }) {
@@ -125,103 +141,50 @@ export function CheckoutDrawer({ order, onClose }: { order: Order; onClose: () =
   }
 
   function printReceipt(kind: "bill" | "receipt") {
-    const win = window.open("", "_blank", "width=380,height=640");
-    if (!win) return;
-    const lines = order.items
-      .map(
-        (i) =>
-          `<tr><td>${i.quantity}× ${i.name}</td><td style="text-align:right">£${(
-            i.unitPrice * i.quantity
-          ).toFixed(2)}</td></tr>`
-      )
-      .join("");
-    // A "bill" is printed before payment for the guest to review — it has
-    // no tip line yet, since that's only decided when they settle up. A
-    // "receipt" is printed after payment completes and shows what was
-    // actually paid, tip included.
-    const totalsRows =
-      kind === "bill"
-        ? `
-            <tr><td>Items subtotal</td><td style="text-align:right">£${itemsSubtotal.toFixed(2)}</td></tr>
-            ${
-              discountAmount > 0
-                ? `<tr><td>${order.discount?.label ?? "Discount"}</td><td style="text-align:right">−£${discountAmount.toFixed(
-                    2
-                  )}</td></tr>`
-                : ""
-            }
-            ${
-              serviceChargeDue > 0
-                ? `<tr><td>Service charge (${(serviceChargePctResolved * 100)
-                    .toFixed(1)
-                    .replace(".0", "")}%)</td><td style="text-align:right">£${serviceChargeDue.toFixed(
-                    2
-                  )}</td></tr>`
-                : ""
-            }
-            <tr><td>incl. VAT (20%)</td><td style="text-align:right">£${vat.toFixed(2)}</td></tr>
-            <tr class="grand"><td>Total due</td><td style="text-align:right">£${subtotal.toFixed(2)}</td></tr>
-          `
-        : `
-            <tr><td>Items subtotal</td><td style="text-align:right">£${itemsSubtotal.toFixed(2)}</td></tr>
-            ${
-              discountAmount > 0
-                ? `<tr><td>${order.discount?.label ?? "Discount"}</td><td style="text-align:right">−£${discountAmount.toFixed(
-                    2
-                  )}</td></tr>`
-                : ""
-            }
-            ${
-              serviceChargeDue > 0
-                ? `<tr><td>Service charge (${(serviceChargePctResolved * 100)
-                    .toFixed(1)
-                    .replace(".0", "")}%)</td><td style="text-align:right">£${serviceChargeDue.toFixed(
-                    2
-                  )}</td></tr>`
-                : ""
-            }
-            <tr><td>incl. VAT (20%)</td><td style="text-align:right">£${vat.toFixed(2)}</td></tr>
-            <tr><td>Tip</td><td style="text-align:right">£${tip.toFixed(2)}</td></tr>
-            <tr class="grand"><td>Total paid</td><td style="text-align:right">£${total.toFixed(2)}</td></tr>
-          `;
-    win.document.write(`
-      <html>
-        <head>
-          <title>${kind === "bill" ? "Bill" : "Receipt"} #${order.orderNumber}</title>
-          <style>
-            ${THERMAL_80MM_CSS}
-            h1 { font-size: 22px; font-weight: 900; margin: 0 0 4px; }
-            p { font-size: 15px; margin: 0 0 8px; }
-            table { width: 100%; font-size: 16px; font-weight: 700; border-collapse: collapse; }
-            td { padding: 2px 0; vertical-align: top; }
-            .totals td { border-top: 2px solid #000; padding-top: 6px; }
-            .grand { font-weight: 900; font-size: 20px; }
-          </style>
-        </head>
-        <body>
-          ${receiptHeaderHtml(settings)}
-          <p>${kind === "bill" ? "Bill" : "Order"} #${order.orderNumber} · ${order.orderType.replace("-", " ")}${
-      order.tableNumbers && order.tableNumbers.length > 0
-        ? ` · Table${order.tableNumbers.length > 1 ? "s" : ""} ${order.tableNumbers.join(", ")}`
-        : ""
-    }${
-      order.guestCount ? ` · ${order.guestCount} guest${order.guestCount === 1 ? "" : "s"}` : ""
-    }<br/>${new Date().toLocaleString()}${
-      order.deliveryDetails
-        ? `<br/>${order.deliveryDetails.name} · ${order.deliveryDetails.phone}${
-            order.orderType === "delivery"
-              ? `<br/>${order.deliveryDetails.addressLine1}, ${order.deliveryDetails.postcode}`
-              : ""
-          }`
-        : ""
-    }</p>
-          <table>${lines}</table>
-          <table class="totals">${totalsRows}</table>
-        ${receiptFooterHtml(settings)}</body>
-      </html>
-    `);
-    win.document.close();
-    win.print();
+    // A "bill" is printed before payment for the guest to review — no tip line yet.
+    // A "receipt" is printed after payment and shows what was actually paid, tip included.
+    const rows: ReceiptRow[] = [{ label: "Subtotal", amount: itemsSubtotal }];
+    if (discountAmount > 0) rows.push({ label: order.discount?.label ?? "Discount", amount: discountAmount, negative: true });
+    if (serviceChargeDue > 0)
+      rows.push({
+        label: `Service charge (${(serviceChargePctResolved * 100).toFixed(1).replace(".0", "")}%)`,
+        amount: serviceChargeDue,
+      });
+    if (kind === "receipt" && tip > 0) rows.push({ label: "Tip", amount: tip });
+    const payments: ReceiptRow[] = [];
+    if (kind === "receipt")
+      for (const p of pending) {
+        payments.push({ label: p.method === "card" ? "Paid by card" : "Paid in cash", amount: p.amount });
+        if (p.method === "cash" && p.cashTendered) {
+          payments.push({ label: "Cash tendered", amount: p.cashTendered });
+          if (p.changeGiven) payments.push({ label: "Change", amount: p.changeGiven });
+        }
+      }
+    printHtml(
+      customerReceiptHtml({
+        settings,
+        title: kind === "bill" ? "BILL" : "RECEIPT",
+        meta: orderMeta(order, kind === "bill" ? "Bill no." : "Order no."),
+        customer: order.deliveryDetails
+          ? [
+              `${order.deliveryDetails.name} · ${order.deliveryDetails.phone}`,
+              ...(order.orderType === "delivery"
+                ? [`${order.deliveryDetails.addressLine1}, ${order.deliveryDetails.postcode}`]
+                : []),
+            ]
+          : undefined,
+        lines: order.items.map((i) => ({
+          qty: i.quantity,
+          name: i.name,
+          amount: i.unitPrice * i.quantity,
+          details: lineDetails(i),
+        })),
+        rows,
+        grand: kind === "bill" ? { label: "TOTAL DUE", amount: subtotal } : { label: "TOTAL PAID", amount: total },
+        vat: { ratePercent: settings?.vatRatePercent ?? 20, amount: vat },
+        payments,
+      })
+    );
   }
 
   const lastChange = pending[pending.length - 1]?.changeGiven;
