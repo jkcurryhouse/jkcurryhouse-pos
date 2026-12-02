@@ -10,7 +10,9 @@
 export function printHtml(html: string) {
   if (typeof window === "undefined") return;
   (window as unknown as { __jkLastPrint?: string }).__jkLastPrint = html; // handy for support/tests
-  const widthMm = paperWidthMm();
+  // Lay out at the printer's *printable* width (80mm roll → 72mm, 58mm roll → 48mm) so the
+  // driver never has to shrink the page to fit its printable area.
+  const widthMm = printableWidthMm(paperWidthMm());
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   // Lay the ticket out at the real paper width so we can measure its true length.
@@ -27,8 +29,8 @@ export function printHtml(html: string) {
   doc.open();
   doc.write(html);
   doc.close();
-  // Scale all text with the paper: 14px base on 80mm, ~17.5px on 100mm, 11px on 58mm.
-  doc.documentElement.style.fontSize = `${Math.max(11, (widthMm / 80) * 14).toFixed(2)}px`;
+  // Scale all text with the paper: 14px base on 80mm rolls, 11px minimum on 58mm.
+  doc.documentElement.style.fontSize = `${Math.max(11, (widthMm / 72) * 14).toFixed(2)}px`;
   const cleanup = () => setTimeout(() => frame.remove(), 1000);
   win.addEventListener("afterprint", cleanup, { once: true });
   const go = () => {
@@ -51,9 +53,10 @@ export function printHtml(html: string) {
   ready.then(() => setTimeout(go, 100), () => setTimeout(go, 100));
 }
 
-/** Paper width of this till's receipt printer (per device): 58, 80 or 100 mm. */
+/** Paper roll width of this till's receipt printer (per device): 58 or 80 mm (default 80). */
 const PAPER_KEY = "jkpos-paper-width-mm";
-export const PAPER_WIDTHS = [58, 80, 100] as const;
+export const PAPER_WIDTHS = [58, 80] as const;
+export const printableWidthMm = (paperMm: number) => (paperMm === 58 ? 48 : 72);
 export function paperWidthMm(): number {
   try {
     const v = Number(window.localStorage.getItem(PAPER_KEY));
@@ -81,7 +84,7 @@ export const THERMAL_80MM_CSS = `
   * { box-sizing: border-box; color: #000 !important; background: transparent !important; }
   html { font-size: 14px; }
   html, body { margin: 0; padding: 0; }
-  body { width: 100%; padding: 2mm 3mm 3mm; font-family: Arial, Helvetica, "Liberation Sans", sans-serif;
+  body { width: 100%; padding: 1mm 0.5mm 3mm; font-family: Arial, Helvetica, "Liberation Sans", sans-serif;
          font-size: 1rem; font-weight: 700; line-height: 1.3;
          -webkit-font-smoothing: none; text-rendering: geometricPrecision; }
   .rule { border-top: 2px solid #000; margin: 2.5mm 0; }
