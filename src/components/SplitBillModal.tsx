@@ -1,7 +1,7 @@
 "use client";
 
-import { printHtml } from "@/lib/print";
-import { customerReceiptHtml, londonDateTime, type ReceiptRow } from "@/lib/customerReceipt";
+import { printDocument } from "@/lib/print";
+import { customerReceiptHtml, customerReceiptEpos, londonDateTime, type ReceiptRow, type ReceiptInput } from "@/lib/customerReceipt";
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
@@ -311,8 +311,7 @@ function SeatPayment({
   function printSeatReceipt() {
     const rows: ReceiptRow[] = [{ label: "Subtotal", amount: seatNet }];
     if (tip > 0) rows.push({ label: "Tip", amount: tip });
-    printHtml(
-      customerReceiptHtml({
+    const receipt: ReceiptInput = {
         settings,
         title: `SEAT ${seatIndex + 1} OF ${seatCount}`,
         meta: [
@@ -330,8 +329,8 @@ function SeatPayment({
         rows,
         grand: { label: "TOTAL PAID", amount: due },
         vat: { ratePercent: vatRate, amount: vat },
-      })
-    );
+      };
+    printDocument({ html: customerReceiptHtml(receipt), epos: (mm) => customerReceiptEpos(receipt, mm) });
   }
 
   if (paid) {

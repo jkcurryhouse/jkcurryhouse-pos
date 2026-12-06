@@ -1,6 +1,7 @@
 import type { Order } from "./types";
 import { allergenLabels } from "./mock-data";
 import { esc, THERMAL_80MM_CSS } from "./print";
+import { EposBuilder, leftRight, wrap } from "./epos";
 
 const TYPE_LABEL: Record<Order["orderType"], string> = {
   "dine-in": "DINE IN",
@@ -90,4 +91,66 @@ export function kitchenTicketHtml(
   <div class="rule"></div>
   <div class="foot"><span>${count} item${count === 1 ? "" : "s"}</span><span>Printed ${londonTime(Date.now(), { hour: "2-digit", minute: "2-digit" })}</span></div>
 </body></html>`;
+}
+
+/** Same kitchen ticket as ePOS-Print XML, for Epson TM printers (used on Android). */
+export function kitchenTicketEpos(
+  order: Order,
+  paperMm: number,
+  opts: { reprint?: boolean; provisionalNumber?: boolean; staffName?: string } = {}
+) {
+  const b = new EposBuilder(paperMm);
+  const cols = b.cols;
+
+  b.text(leftRight("KITCHEN", opts.reprint ? "*** REPRINT ***" : "", cols), { bold: true });
+  b.text(`#${order.orderNumber}`, { w: 3, h: 3, bold: true });
+  if (opts.provisionalNumber) b.text("(temporary no. - till offline)", { bold: true });
+  b.feed(1);
+  b.banner(`${TYPE_LABEL[order.orderType]}${order.channel === "online" ? " - WEB" : ""}`);
+
+  const where =
+    order.orderType === "dine-in"
+      ? [
+          order.tableNumbers?.length ? `TABLE ${order.tableNumbers.join(" + ")}` : "",
+          order.guestCount ? `${order.guestCount} GUEST${order.guestCount === 1 ? "" : "S"}` : "",
+        ]
+          .filter(Boolean)
+          .join(" - ")
+      : order.deliveryDetails?.name ?? "";
+  if (where) b.text(wrap(where, b.colsAt(2)), { align: "center", w: 2, h: 2, bold: true });
+
+  const created = order.createdAt || Date.now();
+  const staff = opts.staffName ?? order.staffName;
+  b.text(
+    `${londonTime(created, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}${staff ? ` - ${staff}` : ""}`,
+    { align: "center" }
+  );
+  if (order.scheduledFor) {
+    b.feed(1);
+    b.banner(`READY FOR ${londonTime(order.scheduledFor, { hour: "2-digit", minute: "2-digit" })}`);
+  }
+  b.rule("=", true);
+
+  for (const i of order.items) {
+    // quantity + name: normal width, double height, bold — tall and easy to read
+    const qty = `${i.quantity} x `;
+    b.text(wrap(qty + i.name, cols, qty.length), { h: 2, bold: true });
+    const indent = " ".repeat(qty.length);
+    for (const m of i.modifiers ?? []) b.text(wrap(`${indent}+ ${m.optionLabel}`, cols, qty.length + 2));
+    if (i.spiceLevel) b.text(`${indent}SPICE: ${i.spiceLevel.replace("-", " ").toUpperCase()}`, { bold: true });
+    if (i.notes) b.text(wrap(`${indent}>> ${i.notes}`, cols, qty.length + 3), { bold: true });
+    const allergens = (i.allergens ?? []).map((a) => allergenLabels[a] ?? a);
+    if (allergens.length) b.text(wrap(`${indent}ALLERGENS: ${allergens.join(", ").toUpperCase()}`, cols, qty.length));
+    b.feed(1);
+  }
+
+  if (order.customerNote) {
+    b.text(wrap(`NOTE: ${order.customerNote}`, cols), { h: 2, bold: true, reverse: true });
+  }
+  b.rule("-");
+  const count = order.items.reduce((s, i) => s + i.quantity, 0);
+  b.text(
+    leftRight(`${count} item${count === 1 ? "" : "s"}`, `Printed ${londonTime(Date.now(), { hour: "2-digit", minute: "2-digit" })}`, cols)
+  );
+  return b.build();
 }

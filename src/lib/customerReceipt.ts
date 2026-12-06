@@ -1,6 +1,7 @@
 import { BRAND } from "./brand";
 import type { RestaurantSettings } from "./store";
 import { esc, THERMAL_80MM_CSS } from "./print";
+import { EposBuilder, leftRight, wrap } from "./epos";
 
 export interface ReceiptLine {
   qty: number;
@@ -135,4 +136,51 @@ export function customerReceiptHtml(r: ReceiptInput) {
     .join("<br/>")}</div>
   <div class="stars">* * *</div>
 </body></html>`;
+}
+
+/** Same bill/receipt as ePOS-Print XML, for Epson TM printers (used on Android). */
+export function customerReceiptEpos(r: ReceiptInput, paperMm: number) {
+  const s = r.settings;
+  const b = new EposBuilder(paperMm);
+  const cols = b.cols;
+  const name = s?.name || BRAND.shortName;
+  const tagline = s?.tagline ?? BRAND.tagline;
+  const address = [...(s?.addressLines ?? []), s?.phone ? `Tel ${s.phone}` : ""].filter(Boolean);
+  const m = (n: number) => `£${Math.abs(n).toFixed(2)}`;
+
+  b.text(wrap(name.toUpperCase(), b.colsAt(2)), { align: "center", w: 2, h: 2, bold: true });
+  if (tagline) b.text(wrap(tagline, cols), { align: "center" });
+  if (address.length) b.text(address.flatMap((a) => wrap(a, cols)), { align: "center" });
+  b.rule("=", true);
+  b.text(r.title, { align: "center", w: 2, h: 1, bold: true });
+  b.rule("-");
+  for (const [k, v] of r.meta) b.text(leftRight(k, v, cols));
+  if (r.customer?.length) b.text(r.customer.flatMap((c) => wrap(c, cols)));
+  b.rule("-");
+  b.text(leftRight("QTY  ITEM", "£", cols), { bold: true });
+  for (const l of r.lines) {
+    const q = String(l.qty).padEnd(5);
+    b.text(leftRight(q + l.name, l.amount.toFixed(2), cols), { bold: true });
+    for (const d of l.details ?? []) b.text(wrap("     " + d, cols, 5));
+  }
+  b.rule("-");
+  for (const x of r.rows) b.text(leftRight(x.label, `${x.negative ? "-" : ""}${m(x.amount)}`, cols));
+  b.rule("=", true);
+  b.text(leftRight(r.grand.label, m(r.grand.amount), b.colsAt(2)), { w: 2, h: 2, bold: true });
+  b.rule("=", true);
+  if (r.vat.ratePercent > 0) b.text(leftRight(`Includes VAT @ ${+r.vat.ratePercent.toFixed(2)}%`, m(r.vat.amount), cols));
+  if (r.payments?.length) {
+    b.rule("-");
+    for (const x of r.payments) b.text(leftRight(x.label, m(x.amount), cols));
+  }
+  b.rule("=", true);
+  b.feed(1);
+  b.text(wrap(s?.receiptFooter || "Thank you for dining with us!", cols), { align: "center", bold: true });
+  const legal = [
+    s?.vatNumber ? `VAT Reg. No. ${s.vatNumber}` : "",
+    s?.legalName && s.legalName !== name ? s.legalName : "",
+    s?.companyNumber ? `Company No. ${s.companyNumber}` : "",
+  ].filter(Boolean);
+  if (legal.length) b.text(legal, { align: "center" });
+  return b.build();
 }

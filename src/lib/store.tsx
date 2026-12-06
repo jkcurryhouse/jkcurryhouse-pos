@@ -25,8 +25,8 @@ import { useAuth, ManagerApproval } from "./auth";
 import { api, ApiClientError, newClientId } from "./api";
 import { netSubtotal, amountPaidForItems, serviceChargeAmount } from "./billing";
 import { normalisePhone } from "./phone";
-import { printHtml, kitchenPrintingEnabled } from "./print";
-import { kitchenTicketHtml } from "./kitchenTicket";
+import { printDocument, kitchenPrintingEnabled, printMethod } from "./print";
+import { kitchenTicketHtml, kitchenTicketEpos } from "./kitchenTicket";
 import {
   AuditLogEntry,
   Customer,
@@ -621,17 +621,56 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const ordersRef = useRef(ordersWithSync);
   ordersRef.current = ordersWithSync;
 
+  // Order number each ticket was printed with when printing straight away (Epson app),
+  // so we can warn if the server later gives the order a different number.
+  const printedNumberRef = useRef<Map<string, number>>(new Map());
+
   const doPrint = useCallback((order: Order, reprint: boolean, provisional: boolean) => {
     printedTicketsRef.current.add(order.id);
-    printHtml(kitchenTicketHtml(order, { reprint, provisionalNumber: provisional }));
+    const opts = { reprint, provisionalNumber: provisional };
+    printDocument({
+      html: kitchenTicketHtml(order, opts),
+      epos: (paperMm) => kitchenTicketEpos(order, paperMm, opts),
+    });
   }, []);
 
-  const queueKitchenPrint = useCallback((orderId: string) => {
+  const queueKitchenPrint = useCallback((orderId: string, order?: Order) => {
     if (!kitchenPrintingEnabled()) return;
     printedTicketsRef.current.add(orderId);
+    const current = order ?? ordersRef.current.find((o) => o.id === orderId);
+    if (printMethod() === "tm-assistant" && current) {
+      // Opening the Epson app must happen during the tap, so print now with the till's
+      // order number (normally the same as the server's) and check it afterwards.
+      printedNumberRef.current.set(orderId, current.orderNumber);
+      doPrint(current, false, false);
+      return;
+    }
     pendingPrintsRef.current.set(orderId, Date.now() + 5000);
     setPrintTick((t) => t + 1);
-  }, []);
+  }, [doPrint]);
+
+  // Warn if a ticket printed straight away ended up with a different order number.
+  useEffect(() => {
+    const printed = printedNumberRef.current;
+    if (printed.size === 0) return;
+    for (const [id, num] of Array.from(printed)) {
+      const o = ordersWithSync.find((x) => x.id === id);
+      if (!o) continue;
+      if (o.syncStatus === "synced" && o.updatedAt !== undefined) {
+        printed.delete(id);
+        if (o.orderNumber !== num)
+          setSyncErrors((prev) => [
+            ...prev,
+            {
+              opId: `print-${id}`,
+              type: "print",
+              message: `Kitchen ticket printed as #${num}, but the order is #${o.orderNumber}. Reprint it from Payments or the Kitchen Display.`,
+              at: Date.now(),
+            },
+          ]);
+      }
+    }
+  }, [ordersWithSync]);
 
   const printKitchenTicket = useCallback(
     (orderId: string, opts?: { reprint?: boolean }) => {
@@ -831,7 +870,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         sentToKitchen: settings?.autoSendToKitchen ?? false,
       };
       setOrders((prev) => [...prev, optimistic]);
-      queueKitchenPrint(id);
+      queueKitchenPrint(id, optimistic);
 
       const discount =
         draftDiscountInput?.kind === "promo"

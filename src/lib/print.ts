@@ -108,3 +108,46 @@ export function setKitchenPrintingEnabled(on: boolean) {
     window.localStorage.setItem(KITCHEN_PRINT_KEY, on ? "on" : "off");
   } catch {}
 }
+
+// ---- Print method -----------------------------------------------------------
+// "browser": the page is printed through the browser's print dialog (Windows/Mac with the
+//            Epson driver; supports --kiosk-printing for silent printing).
+// "tm-assistant": the ticket is sent as Epson ePOS-Print XML to the free "Epson TM Print
+//            Assistant" app, which prints it on the TM printer chosen in that app at full
+//            width with an auto-cut. Android's own print service shrinks web pages to fit
+//            a sheet of paper, so this is the default on Android.
+export type PrintMethod = "browser" | "tm-assistant";
+const METHOD_KEY = "jkpos-print-method";
+
+export const isAndroid = () => typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
+
+export function printMethod(): PrintMethod {
+  try {
+    const v = window.localStorage.getItem(METHOD_KEY);
+    if (v === "browser" || v === "tm-assistant") return v;
+  } catch {}
+  return isAndroid() ? "tm-assistant" : "browser";
+}
+export function setPrintMethod(m: PrintMethod) {
+  try {
+    window.localStorage.setItem(METHOD_KEY, m);
+  } catch {}
+}
+
+/** Hands ePOS-Print XML to the Epson TM Print Assistant app (Android/iOS). */
+export function printViaTmAssistant(eposXml: string) {
+  (window as unknown as { __jkLastEpos?: string }).__jkLastEpos = eposXml; // handy for support/tests
+  const url =
+    "tmprintassistant://tmprintassistant.epson.com/print?ver=1&data-type=eposprintxml&data=" +
+    encodeURIComponent(eposXml);
+  window.location.href = url;
+}
+
+/**
+ * Prints a ticket/receipt with this till's print method. Pass both versions: the HTML page
+ * (browser printing) and a builder for the Epson XML (given the paper width in mm).
+ */
+export function printDocument(doc: { html: string; epos: (paperMm: number) => string }) {
+  if (printMethod() === "tm-assistant") printViaTmAssistant(doc.epos(paperWidthMm()));
+  else printHtml(doc.html);
+}

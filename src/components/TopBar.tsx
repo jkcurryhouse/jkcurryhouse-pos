@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Wifi, WifiOff, LogOut, Users, AlertTriangle, X, RefreshCw, KeyRound, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
-import { kitchenPrintingEnabled, setKitchenPrintingEnabled, paperWidthMm, setPaperWidthMm, PAPER_WIDTHS } from "@/lib/print";
+import { kitchenPrintingEnabled, setKitchenPrintingEnabled, paperWidthMm, setPaperWidthMm, PAPER_WIDTHS, printMethod, setPrintMethod, type PrintMethod } from "@/lib/print";
 import { ChangePasswordForm } from "./ChangePasswordForm";
 import { useAuth } from "@/lib/auth";
 import { useConnectivity } from "@/lib/connectivity";
@@ -29,10 +29,12 @@ export function TopBar() {
   const { outboxCount: queuedCount, syncErrors, dismissSyncError, refreshNow } = useStore();
   const [printKitchen, setPrintKitchen] = useState(true);
   const [paperMm, setPaperMm] = useState(80);
+  const [method, setMethod] = useState<PrintMethod>("browser");
   const [printerMenu, setPrinterMenu] = useState(false);
   useEffect(() => {
     setPrintKitchen(kitchenPrintingEnabled());
     setPaperMm(paperWidthMm());
+    setMethod(printMethod());
   }, []);
   const togglePrintKitchen = () => {
     setKitchenPrintingEnabled(!printKitchen);
@@ -100,6 +102,31 @@ export function TopBar() {
                   <span>Print kitchen tickets</span>
                   <input type="checkbox" checked={printKitchen} onChange={togglePrintKitchen} className="w-4 h-4 accent-chili" />
                 </label>
+                <p className="mt-2 mb-1.5 text-xs text-cardamom/60">Print using</p>
+                <div className="flex gap-1.5">
+                  {([
+                    ["tm-assistant", "Epson app"],
+                    ["browser", "Browser"],
+                  ] as [PrintMethod, string][]).map(([m, label]) => (
+                    <button
+                      key={m}
+                      onClick={() => {
+                        setPrintMethod(m);
+                        setMethod(m);
+                      }}
+                      className={`flex-1 rounded-lg border py-1.5 text-xs font-semibold ${
+                        method === m ? "bg-onyx text-ivory border-onyx" : "border-cardamom/20 hover:bg-cardamom/5"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1 text-[11px] leading-snug text-cardamom/50">
+                  {method === "tm-assistant"
+                    ? "Prints through the Epson TM Print Assistant app (Android/iPad) — full width, auto-cut."
+                    : "Prints through the browser's print dialog (Windows/Mac with the Epson driver)."}
+                </p>
                 <p className="mt-2 mb-1.5 text-xs text-cardamom/60">Paper roll width</p>
                 <div className="flex gap-1.5">
                   {PAPER_WIDTHS.map((w) => (

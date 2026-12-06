@@ -1,7 +1,7 @@
 "use client";
 
-import { printHtml } from "@/lib/print";
-import { customerReceiptHtml, londonDateTime, type ReceiptRow } from "@/lib/customerReceipt";
+import { printDocument } from "@/lib/print";
+import { customerReceiptHtml, customerReceiptEpos, londonDateTime, type ReceiptRow, type ReceiptInput } from "@/lib/customerReceipt";
 import { useMemo, useState } from "react";
 import { Order, PaymentMethod } from "@/lib/types";
 import { useStore } from "@/lib/store";
@@ -161,8 +161,7 @@ export function CheckoutDrawer({ order, onClose }: { order: Order; onClose: () =
           if (p.changeGiven) payments.push({ label: "Change", amount: p.changeGiven });
         }
       }
-    printHtml(
-      customerReceiptHtml({
+    const receipt: ReceiptInput = {
         settings,
         title: kind === "bill" ? "BILL" : "RECEIPT",
         meta: orderMeta(order, kind === "bill" ? "Bill no." : "Order no."),
@@ -184,8 +183,8 @@ export function CheckoutDrawer({ order, onClose }: { order: Order; onClose: () =
         grand: kind === "bill" ? { label: "TOTAL DUE", amount: subtotal } : { label: "TOTAL PAID", amount: total },
         vat: { ratePercent: vatRate, amount: vat },
         payments,
-      })
-    );
+      };
+    printDocument({ html: customerReceiptHtml(receipt), epos: (mm) => customerReceiptEpos(receipt, mm) });
   }
 
   const lastChange = pending[pending.length - 1]?.changeGiven;
