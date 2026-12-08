@@ -111,8 +111,9 @@ export function CustomerDetailsModal({
             {returningCustomer && (
               <p className="text-xs text-jade-dark mt-1 flex items-center gap-1">
                 <CheckCircle2 size={12} />
-                Returning customer · {returningCustomer.orderCount} order
-                {returningCustomer.orderCount === 1 ? "" : "s"} · try the REGULAR5 promo code
+                Returning customer · {returningCustomer.name} ·{" "}
+                {returningCustomer.completedOrders ?? 0} previous order
+                {(returningCustomer.completedOrders ?? 0) === 1 ? "" : "s"}
               </p>
             )}
           </div>

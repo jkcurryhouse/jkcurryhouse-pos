@@ -25,6 +25,7 @@ import { useAuth, ManagerApproval } from "./auth";
 import { api, ApiClientError, newClientId } from "./api";
 import { netSubtotal, amountPaidForItems, serviceChargeAmount } from "./billing";
 import { normalisePhone } from "./phone";
+import { type AutoOffer, autoOffersApplyTo, bestAutoOffer, nextAutoOffer } from "./autoOffers";
 import { printDocument, kitchenPrintingEnabled, printMethod } from "./print";
 import { kitchenTicketHtml, kitchenTicketEpos } from "./kitchenTicket";
 import {
@@ -47,7 +48,7 @@ import {
   TillSession,
 } from "./types";
 
-const CACHE_KEY = "jkpos-cache-v7";
+const CACHE_KEY = "jkpos-cache-v8";
 const OUTBOX_KEY = "jkpos-outbox-v1";
 const POLL_MS = 3000;
 
@@ -209,6 +210,10 @@ interface StoreShape {
   draftScheduledFor: number | null;
   setDraftScheduledFor: (t: number | null) => void;
   draftDiscount: OrderDiscount | null;
+  /** True when draftDiscount is the automatic collection offer (not a code or staff discount) */
+  draftAutoApplied: boolean;
+  /** Automatic offer this collection order is close to, for the "spend £X more" popup */
+  draftNextOffer: { offer: AutoOffer; spendMore: number } | null;
   draftCustomer: CustomerContactSnapshot | null;
   setDraftCustomer: (details: CustomerContactSnapshot | null) => void;
   findCustomerByPhone: (phone: string) => Customer | undefined;
@@ -764,7 +769,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   // The discount is a percentage, so its £ amount follows the ticket as items change —
   // the server recalculates it the same way when the order is saved.
-  const draftDiscount = useMemo<OrderDiscount | null>(() => {
+  const manualDraftDiscount = useMemo<OrderDiscount | null>(() => {
     if (!draftDiscountInput) return null;
     const amount =
       draftDiscountInput.kind === "promo" && !draftDiscountInput.isPercent
@@ -791,6 +796,47 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       appliedAt: draftDiscountInput.at,
     };
   }, [draftDiscountInput, draftSubtotal]);
+
+  // Automatic offers for collection orders (POS Admin → Promotions → "Apply automatically").
+  // The customer gets whichever saves more: the automatic offer or a typed code. A staff
+  // discount is a deliberate override, so it always wins.
+  const autoOffers = useMemo<AutoOffer[]>(
+    () =>
+      promoCodes
+        .filter((p) => p.autoApply && (p as PromoCode & { active?: boolean }).active !== false)
+        .map((p) => ({
+          code: p.code,
+          label: p.label,
+          discount: p.percentOff,
+          isPercent: p.isPercent !== false,
+          minSpend: p.minSpend ?? 0,
+          nudgeAt: p.nudgeAt ?? null,
+        })),
+    [promoCodes]
+  );
+  const autoEligible = autoOffersApplyTo(orderType) && draftDiscountInput?.kind !== "staff";
+  const draftAuto = useMemo(
+    () => (autoEligible ? bestAutoOffer(autoOffers, draftSubtotal) : null),
+    [autoEligible, autoOffers, draftSubtotal]
+  );
+  const draftAutoApplied = !!draftAuto && (!manualDraftDiscount || draftAuto.amount > manualDraftDiscount.amount);
+  const draftDiscount = useMemo<OrderDiscount | null>(() => {
+    if (draftAutoApplied && draftAuto)
+      return {
+        id: "draft-discount",
+        kind: "promo",
+        code: draftAuto.offer.code,
+        label: draftAuto.offer.label,
+        amount: draftAuto.amount,
+        appliedByStaffId: "auto",
+        appliedAt: Date.now(),
+      };
+    return manualDraftDiscount;
+  }, [draftAutoApplied, draftAuto, manualDraftDiscount]);
+  const draftNextOffer = useMemo(
+    () => (autoEligible ? nextAutoOffer(autoOffers, draftSubtotal) : null),
+    [autoEligible, autoOffers, draftSubtotal]
+  );
 
   const findCustomerByPhone = useCallback(
     (phone: string) => {
@@ -872,8 +918,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setOrders((prev) => [...prev, optimistic]);
       queueKitchenPrint(id, optimistic);
 
-      const discount =
-        draftDiscountInput?.kind === "promo"
+      const discount = draftAutoApplied
+        ? { kind: "auto" }
+        : draftDiscountInput?.kind === "promo"
           ? { kind: "promo", code: draftDiscountInput.code }
           : draftDiscountInput?.kind === "staff"
           ? {
@@ -928,6 +975,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       draftScheduledFor,
       draftDiscount,
       draftDiscountInput,
+      draftAutoApplied,
       draftCustomer,
       settings,
       nextOrderNumber,
@@ -1211,6 +1259,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       draftScheduledFor,
       setDraftScheduledFor,
       draftDiscount,
+      draftAutoApplied,
+      draftNextOffer,
       draftCustomer,
       setDraftCustomer,
       findCustomerByPhone,
@@ -1243,7 +1293,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       ordersWithSync, menuItems, categories, promoCodes, settings, staffDirectory, staffNameById,
       nextOrderNumber, tillSessions, auditLog, customers, outbox.length, syncErrors, dismissSyncError,
       lastSyncedAt, serverTime, refreshNow, draftLines, orderType, tableNumbers, addTableNumber,
-      removeTableNumber, guestCount, draftScheduledFor, draftDiscount, draftCustomer, findCustomerByPhone,
+      removeTableNumber, guestCount, draftScheduledFor, draftDiscount, draftAutoApplied, draftNextOffer, draftCustomer, findCustomerByPhone,
       addDraftLine, removeDraftLine, updateDraftQuantity, clearDraft, submitOrder, toggleOutOfStock,
       advanceLineStatus, flagLine, fireWaitingOrder, sendToKitchen, printKitchenTicket, simulateOnlineOrder, recordPayment,
       refundOrder, voidOrder, mergeOrders, applyPromoCode, applyStaffDiscount, clearDraftDiscount,

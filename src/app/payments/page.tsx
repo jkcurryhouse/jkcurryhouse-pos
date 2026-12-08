@@ -7,6 +7,7 @@ import { RequireAuth } from "@/components/RequireAuth";
 import { CheckoutDrawer } from "@/components/CheckoutDrawer";
 import { SplitBillModal } from "@/components/SplitBillModal";
 import { MergeOrdersModal } from "@/components/MergeOrdersModal";
+import { CustomerHistoryBadge } from "@/components/CustomerHistoryBadge";
 import { ManagerApprovalModal } from "@/components/ManagerApprovalModal";
 import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
@@ -113,6 +114,7 @@ function PaymentsScreen() {
                         <p className="text-xs text-cardamom/45 mt-0.5">
                           {order.items.length} item{order.items.length === 1 ? "" : "s"} · {order.staffName}
                         </p>
+                        <CustomerHistoryBadge order={order} className="mt-1" />
                       </div>
                       <div className="flex items-center gap-3">
                         <span className="font-semibold tabular-nums">

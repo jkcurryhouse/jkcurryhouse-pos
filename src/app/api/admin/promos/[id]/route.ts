@@ -21,6 +21,9 @@ export const PATCH = handler(async (req: NextRequest, { params }) => {
   if ("maxUses" in raw) data.maxUses = b.maxUses ?? null;
   if ("channels" in raw) data.channels = b.channels;
   if ("active" in raw) data.active = b.active;
+  if ("autoApply" in raw) data.autoApply = b.autoApply;
+  if ("nudgeAt" in raw) data.nudgeAt = b.nudgeAt ?? null;
+  if ("autoApply" in raw && !b.autoApply) data.nudgeAt = null;
   const row = await db.offer.update({ where: { id: params.id }, data }).catch(() => null);
   if (!row) throw notFound();
   await audit("promo-change", `Promo ${row.code} updated${"active" in raw ? (b.active ? " (enabled)" : " (disabled)") : ""}`, { promoId: row.id });

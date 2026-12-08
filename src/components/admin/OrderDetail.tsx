@@ -4,6 +4,7 @@ import type { Order, AuditLogEntry } from "@/lib/types";
 import { netSubtotal, rawSubtotal, serviceChargeAmount, vatPortion, vatLabel } from "@/lib/billing";
 import { useStore } from "@/lib/store";
 import { Badge, Modal, fmtDateTime, gbp, paymentTone, useAdminData } from "./ui";
+import { CustomerHistoryBadge } from "../CustomerHistoryBadge";
 
 export function OrderDetail({ orderId, onClose }: { orderId: string; onClose: () => void }) {
   const { staffNameById, settings } = useStore();
@@ -32,6 +33,7 @@ export function OrderDetail({ orderId, onClose }: { orderId: string; onClose: ()
           {o.deliveryDetails && (
             <div className="rounded-lg bg-white border border-cardamom/10 px-3 py-2">
               <p className="font-medium">{o.deliveryDetails.name} · {o.deliveryDetails.phone}</p>
+              <CustomerHistoryBadge order={o} className="mt-1" />
               <p className="text-xs text-cardamom/55">
                 {[o.deliveryDetails.addressLine1, o.deliveryDetails.street, o.deliveryDetails.town, o.deliveryDetails.postcode].filter(Boolean).join(", ")}
               </p>

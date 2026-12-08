@@ -8,6 +8,7 @@ import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import { rawSubtotal, amountDueForItems, vatPortion, vatLabel } from "@/lib/billing";
 import { X, CreditCard, Banknote, CheckCircle2, Printer } from "lucide-react";
+import { CustomerHistoryBadge } from "./CustomerHistoryBadge";
 
 const TIP_PRESETS = [0, 0.1, 0.125, 0.15];
 // Percentages, not fractions — matches how it's stored on the order and
@@ -203,6 +204,7 @@ export function CheckoutDrawer({ order, onClose }: { order: Order; onClose: () =
                 : ""}
               {order.guestCount ? ` · ${order.guestCount} guest${order.guestCount === 1 ? "" : "s"}` : ""}
             </p>
+            <CustomerHistoryBadge order={order} className="mt-1" />
           </div>
           <div className="flex items-center gap-1">
             {!done && (

@@ -3,6 +3,7 @@ import { getDb } from "@/db";
 import { requireStaff } from "@/server/auth";
 import { handler, json } from "@/server/http";
 import {
+  completedOrderCounts,
   loadOrders,
   loadTillSessions,
   posVisibleOrders,
@@ -59,6 +60,7 @@ export const GET = handler(async (req: NextRequest) => {
       db.auditLog.findMany({ where: { restaurantId: r, at: { gte: windowStart } } }),
       db.customer.findMany({ where: { restaurantId: r, anonymisedAt: null }, take: 10000 }),
     ]);
+    const completed = await completedOrderCounts(db);
     return json({
       mode: "full",
       serverTime,
@@ -70,7 +72,7 @@ export const GET = handler(async (req: NextRequest) => {
       orders,
       tillSessions: tills,
       auditLog: audit.map(serializeAudit),
-      customers: customers.map(serializeCustomer),
+      customers: customers.map((c) => serializeCustomer(c, completed)),
     });
   }
 
@@ -86,6 +88,13 @@ export const GET = handler(async (req: NextRequest) => {
     db.auditLog.findMany({ where: { restaurantId: r, at: changed } }),
     db.customer.findMany({ where: { restaurantId: r, updatedAt: changed } }),
   ]);
+  // A paid/voided order changes its customer's completed-order count, so resend those
+  // customers too (paying an order doesn't touch the customer row).
+  const changedIds = new Set(customers.map((c) => c.id));
+  const extraIds = Array.from(new Set(orders.map((o) => o.customerId).filter((id): id is string => !!id && !changedIds.has(id))));
+  const extra = extraIds.length ? await db.customer.findMany({ where: { restaurantId: r, id: { in: extraIds } } }) : [];
+  const allCustomers = [...customers, ...extra];
+  const completed = await completedOrderCounts(db, allCustomers.map((c) => c.id));
   return json({
     mode: "delta",
     serverTime,
@@ -97,7 +106,7 @@ export const GET = handler(async (req: NextRequest) => {
     orders,
     tillSessions,
     auditLog: audit.map(serializeAudit),
-    customers: customers.map(serializeCustomer),
+    customers: allCustomers.map((c) => serializeCustomer(c, completed)),
   });
 });
 
@@ -110,5 +119,8 @@ function publicPromo(p: Offer) {
     (!p.validFrom || p.validFrom <= now) &&
     p.expiresAt >= now &&
     (p.maxUses == null || p.useCount < p.maxUses);
-  return { id: p.id, code: p.code, label: p.title, percentOff: p.discount, isPercent: p.isPercent, minSpend: p.minSpend, active: usable };
+  return {
+    id: p.id, code: p.code, label: p.title, percentOff: p.discount, isPercent: p.isPercent, minSpend: p.minSpend,
+    autoApply: p.autoApply, nudgeAt: p.nudgeAt, active: usable,
+  };
 }

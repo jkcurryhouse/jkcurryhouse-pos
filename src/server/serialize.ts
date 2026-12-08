@@ -173,7 +173,29 @@ export function serializeMenuItem(m: MenuItemRow): MenuItem {
 
 export { pence };
 
-export function serializeCustomer(c: CustomerRow): Customer {
+/**
+ * A completed order: paid in full and not voided, refunded, cancelled or merged away.
+ * Counts both channels — till orders and website orders are linked to the same
+ * phone-keyed customer profile.
+ */
+export const completedOrderWhere: Prisma.OrderWhereInput = {
+  mergedIntoOrderId: null,
+  paymentStatus: "paid",
+  NOT: { status: "CANCELLED" },
+};
+
+/** Completed-order count per customer id (all customers, or just the ids given). */
+export async function completedOrderCounts(db: Db | Tx, customerIds?: string[]): Promise<Map<string, number>> {
+  if (customerIds && customerIds.length === 0) return new Map();
+  const rows = await db.order.groupBy({
+    by: ["customerId"],
+    where: { ...completedOrderWhere, customerId: customerIds ? { in: customerIds } : { not: null } },
+    _count: { _all: true },
+  });
+  return new Map(rows.filter((r) => r.customerId).map((r) => [r.customerId as string, r._count._all]));
+}
+
+export function serializeCustomer(c: CustomerRow, completed?: Map<string, number>): Customer {
   return {
     id: c.id,
     name: c.name,
@@ -188,6 +210,7 @@ export function serializeCustomer(c: CustomerRow): Customer {
     createdAt: c.createdAt.getTime(),
     updatedAt: c.updatedAt.getTime(),
     orderCount: c.orderCount,
+    completedOrders: completed ? completed.get(c.id) ?? 0 : undefined,
     lastOrderAt: ms(c.lastOrderAt),
     anonymised: !!c.anonymisedAt || undefined,
   };

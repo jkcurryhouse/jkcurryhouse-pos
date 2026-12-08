@@ -3,7 +3,7 @@ import { Prisma } from "@/db";
 import { handler, json } from "@/server/http";
 import { adminContext, page } from "@/server/admin";
 import { RESTAURANT_ID } from "@/server/ops";
-import { serializeCustomer } from "@/server/serialize";
+import { completedOrderCounts, serializeCustomer } from "@/server/serialize";
 import { normalisePhone } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
@@ -26,5 +26,6 @@ export const GET = handler(async (req: NextRequest) => {
     db.customer.findMany({ where, orderBy: { lastOrderAt: { sort: "desc", nulls: "last" } }, take: limit, skip: offset }),
     db.customer.count({ where }),
   ]);
-  return json({ customers: rows.map(serializeCustomer), total });
+  const completed = await completedOrderCounts(db, rows.map((c) => c.id));
+  return json({ customers: rows.map((c) => serializeCustomer(c, completed)), total });
 });

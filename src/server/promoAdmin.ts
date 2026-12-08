@@ -20,6 +20,8 @@ export function serializePromo(p: Offer) {
     useCount: p.useCount,
     channels: p.channels,
     active: p.active,
+    autoApply: p.autoApply,
+    nudgeAt: p.nudgeAt,
   };
 }
 
@@ -39,4 +41,10 @@ export const promoBody = z.object({
   maxUses: z.number().int().min(1).nullable().optional(),
   channels: z.array(z.enum(["POS", "online"])).min(1).default(["POS", "online"]),
   active: z.boolean().default(true),
-}).refine((b) => !b.isPercent || b.discount <= 100, { message: "A percentage can't be over 100", path: ["discount"] });
+  /** Apply without a code to collection orders that reach minSpend (website + POS) */
+  autoApply: z.boolean().default(false),
+  /** Food subtotal from which the "spend £X more" popup shows; null = no popup */
+  nudgeAt: z.number().min(0).max(10000).nullable().optional(),
+}).refine((b) => !b.isPercent || b.discount <= 100, { message: "A percentage can't be over 100", path: ["discount"] })
+  .refine((b) => !b.autoApply || (b.minSpend ?? 0) > 0, { message: "An automatic offer needs a minimum spend", path: ["minSpend"] })
+  .refine((b) => b.nudgeAt == null || b.nudgeAt < (b.minSpend ?? 0), { message: "The popup amount must be below the minimum spend", path: ["nudgeAt"] });

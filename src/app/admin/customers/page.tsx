@@ -49,7 +49,7 @@ export default function CustomersAdmin() {
                 <th className={th}>Name</th>
                 <th className={th}>Phone</th>
                 <th className={th}>Address</th>
-                <th className={`${th} text-right`}>Orders</th>
+                <th className={`${th} text-right`} title="Completed orders, till and website">Orders</th>
                 <th className={th}>Last order</th>
                 <th className={th}>Marketing</th>
               </tr>
@@ -60,7 +60,7 @@ export default function CustomersAdmin() {
                   <td className={`${td} font-medium`}>{c.name}</td>
                   <td className={`${td} text-xs`}>{c.phone}</td>
                   <td className={`${td} text-xs text-cardamom/60`}>{[c.addressLine1, c.street, c.postcode].filter(Boolean).join(", ")}</td>
-                  <td className={`${td} text-right tabular-nums`}>{c.orderCount}</td>
+                  <td className={`${td} text-right tabular-nums`}>{c.completedOrders ?? c.orderCount}</td>
                   <td className={`${td} text-xs text-cardamom/60`}>{fmtDate(c.lastOrderAt)}</td>
                   <td className={td}>{c.marketingOptIn ? <Badge tone="good">Opted in</Badge> : <Badge>No</Badge>}</td>
                 </tr>
@@ -130,7 +130,7 @@ function CustomerDrawer({ id, onClose, onChanged }: { id: string; onClose: () =>
       ) : (
         <div className="space-y-5">
           <div className="grid grid-cols-3 gap-3 text-sm">
-            <div className="rounded-xl bg-white border border-cardamom/10 p-3"><p className="text-xs text-cardamom/50">Orders</p><p className="font-display text-xl">{c.orderCount}</p></div>
+            <div className="rounded-xl bg-white border border-cardamom/10 p-3"><p className="text-xs text-cardamom/50">Completed orders</p><p className="font-display text-xl">{c.completedOrders ?? c.orderCount}</p></div>
             <div className="rounded-xl bg-white border border-cardamom/10 p-3"><p className="text-xs text-cardamom/50">Spend (paid)</p><p className="font-display text-xl">{gbp(spend)}</p></div>
             <div className="rounded-xl bg-white border border-cardamom/10 p-3"><p className="text-xs text-cardamom/50">Customer since</p><p className="font-display text-xl">{fmtDate(c.createdAt)}</p></div>
           </div>

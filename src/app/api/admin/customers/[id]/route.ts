@@ -3,7 +3,7 @@ import { z } from "zod";
 import { Prisma } from "@/db";
 import { handler, json, notFound, parseBody } from "@/server/http";
 import { adminContext } from "@/server/admin";
-import { loadOrders, serializeCustomer } from "@/server/serialize";
+import { completedOrderCounts, loadOrders, serializeCustomer } from "@/server/serialize";
 import { normalisePhone } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,8 @@ export const GET = handler(async (req: NextRequest, { params }) => {
   const c = await db.customer.findUnique({ where: { id: params.id } });
   if (!c) throw notFound();
   const orders = await loadOrders(db, { customerId: c.id }, { limit: 100, orderBy: "desc" });
-  return json({ customer: serializeCustomer(c), orders });
+  const completed = await completedOrderCounts(db, [c.id]);
+  return json({ customer: serializeCustomer(c, completed), orders });
 });
 
 const body = z.object({

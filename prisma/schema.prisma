@@ -153,6 +153,7 @@ model Order {
   @@index([createdAt])
   @@index([updatedAt])
   @@index([paymentStatus])
+  @@index([customerId])
 }
 
 enum OrderType {
@@ -222,6 +223,14 @@ model Offer {
   useCount  Int       @default(0)
   /// POS and/or online
   channels  String[]  @default(["POS", "online"])
+
+  // --- spend-more nudge + automatic discount (collection orders) ---
+  /// Applied automatically, without a code, to collection/takeaway orders once the
+  /// food subtotal reaches minSpend (website and POS).
+  autoApply Boolean   @default(false)
+  /// Food subtotal at which the "spend £X more to get this offer" popup appears,
+  /// e.g. 35 for a £50 offer. Empty = no popup.
+  nudgeAt   Float?
 }
 
 model UserOffer {

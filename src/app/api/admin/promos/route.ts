@@ -30,6 +30,8 @@ export const POST = handler(async (req: NextRequest) => {
       maxUses: b.maxUses ?? null,
       channels: b.channels,
       active: b.active,
+      autoApply: b.autoApply,
+      nudgeAt: b.autoApply ? b.nudgeAt ?? null : null,
     },
   });
   await audit("promo-change", `Promo ${code} created (${b.isPercent ? `${b.discount}%` : `£${b.discount.toFixed(2)}`} off)`, { promoId: row.id });

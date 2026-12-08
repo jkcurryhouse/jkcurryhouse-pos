@@ -37,6 +37,8 @@ interface Promo {
   useCount: number;
   channels: string[];
   active: boolean;
+  autoApply: boolean;
+  nudgeAt: number | null;
 }
 
 const toInputDate = (ms: number | null) => (ms ? new Date(ms).toISOString().slice(0, 10) : "");
@@ -95,6 +97,11 @@ export default function PromosAdmin() {
                       {p.isPercent ? `${p.percentOff}% off` : `${gbp(p.amountOff)} off`}
                       {p.minSpend > 0 && <span className="block text-xs text-cardamom/50">min. spend {gbp(p.minSpend)}</span>}
                       {!p.isGeneral && <span className="block text-xs text-cardamom/50">signed-in website customers only</span>}
+                      {p.autoApply && (
+                        <span className="block text-xs text-gold-dark font-medium">
+                          Automatic on collection orders{p.nudgeAt ? ` · popup from ${gbp(p.nudgeAt)}` : ""}
+                        </span>
+                      )}
                     </td>
                     <td className={`${td} text-xs text-cardamom/60`}>
                       {p.validFrom || p.validTo ? `${fmtDate(p.validFrom)} – ${fmtDate(p.validTo)}` : "Always"}
@@ -146,6 +153,8 @@ function PromoEditor({ promo, onClose, onSaved }: { promo: Partial<Promo>; onClo
     maxUses: promo.maxUses != null ? String(promo.maxUses) : "",
     pos: promo.channels?.includes("POS") ?? true,
     online: promo.channels?.includes("online") ?? true,
+    autoApply: promo.autoApply ?? false,
+    nudgeAt: promo.nudgeAt ? String(promo.nudgeAt) : "",
   });
   const m = useMutation();
   const isNew = !promo.id;
@@ -163,6 +172,8 @@ function PromoEditor({ promo, onClose, onSaved }: { promo: Partial<Promo>; onClo
       validTo: d.validTo ? new Date(d.validTo + "T23:59:59").getTime() : null,
       maxUses: d.maxUses ? Number(d.maxUses) : null,
       channels,
+      autoApply: d.autoApply,
+      nudgeAt: d.autoApply && d.nudgeAt ? Number(d.nudgeAt) : null,
     };
     const ok = await m.run(() => (isNew ? api("/api/admin/promos", { body }) : api(`/api/admin/promos/${promo.id}`, { method: "PATCH", body })));
     if (ok) onSaved();
@@ -220,6 +231,21 @@ function PromoEditor({ promo, onClose, onSaved }: { promo: Partial<Promo>; onClo
         <div className="col-span-2 flex gap-6 pt-1">
           <Toggle checked={d.pos} onChange={(v) => setD({ ...d, pos: v })} label="In restaurant (POS)" />
           <Toggle checked={d.online} onChange={(v) => setD({ ...d, online: v })} label="Website" />
+        </div>
+        <div className="col-span-2 rounded-lg border border-gold/30 bg-gold/5 px-3 py-3 space-y-3">
+          <Toggle
+            checked={d.autoApply}
+            onChange={(v) => setD({ ...d, autoApply: v })}
+            label="Apply automatically to collection orders (no code needed)"
+          />
+          {d.autoApply && (
+            <Field
+              label="Show the “spend more” popup from (£)"
+              hint={`E.g. 35 with a £${d.minSpend || "50"} minimum spend: from £35 the website and POS show “spend £X more to get this offer”. Blank = no popup.`}
+            >
+              <Input inputMode="decimal" value={d.nudgeAt} onChange={(e) => setD({ ...d, nudgeAt: e.target.value.replace(/[^0-9.]/g, "") })} />
+            </Field>
+          )}
         </div>
       </div>
     </Modal>

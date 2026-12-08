@@ -17,6 +17,7 @@ import { ApiError, badRequest, conflict, forbidden, newId, notFound, toPence } f
 import { orderInclude, serializeOrder, jsonOrNull, ORDER_TYPE_TO_DB, WEB_STATUS_FOR_KITCHEN } from "./serialize";
 import { writeAudit, RESTAURANT_ID } from "./audit";
 import { normalisePhone } from "@/lib/phone";
+import { autoOffersApplyTo, bestAutoOffer } from "@/lib/autoOffers";
 
 export { RESTAURANT_ID };
 
@@ -46,6 +47,8 @@ const lineInput = z.object({
 
 const discountInput = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("promo"), code: z.string().trim().min(1).max(40) }),
+  /** Best automatic (no-code) offer for a collection order — worked out here, see lib/autoOffers.ts */
+  z.object({ kind: z.literal("auto") }),
   z.object({
     kind: z.literal("staff"),
     percentOff: z.number().min(0).max(100),
@@ -262,7 +265,38 @@ async function createOrder(tx: Tx, actor: Actor, input: Extract<Op, { type: "ord
   let discountCode: string | null = null;
   let staffDiscountApproval: { managerId: string; reason: string } | null = null;
   const now = new Date();
-  if (input.discount?.kind === "promo") {
+  if (input.discount?.kind === "auto") {
+    // Applied only if the order still qualifies when it reaches the server; otherwise no discount.
+    if (autoOffersApplyTo(input.orderType)) {
+      const rows = await tx.offer.findMany({ where: { autoApply: true, active: true, isGeneral: true } });
+      const usable = rows.filter(
+        (o) =>
+          o.channels.includes("POS") &&
+          (!o.validFrom || o.validFrom <= now) &&
+          o.expiresAt >= now &&
+          (o.maxUses == null || o.useCount < o.maxUses)
+      );
+      const best = bestAutoOffer(
+        usable.map((o) => ({ code: o.code, label: o.title, discount: o.discount, isPercent: o.isPercent, minSpend: o.minSpend, nudgeAt: o.nudgeAt })),
+        subtotalPence / 100
+      );
+      if (best) {
+        const offer = usable.find((o) => o.code === best.offer.code)!;
+        discountPence = toPence(best.amount);
+        discountCode = offer.code;
+        discount = {
+          id: newId("disc"),
+          kind: "promo",
+          code: offer.code,
+          label: offer.title,
+          amount: discountPence / 100,
+          appliedByStaffId: actor.staffId,
+          appliedAt: now.getTime(),
+        };
+        await tx.offer.update({ where: { id: offer.id }, data: { useCount: { increment: 1 } } });
+      }
+    }
+  } else if (input.discount?.kind === "promo") {
     const code = input.discount.code.toUpperCase();
     const offer = await tx.offer.findUnique({ where: { code } });
     const valid =

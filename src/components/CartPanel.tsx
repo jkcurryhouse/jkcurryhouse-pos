@@ -7,6 +7,8 @@ import { OrderType } from "@/lib/types";
 import { vatPortion, vatLabel } from "@/lib/billing";
 import { DiscountModal } from "./DiscountModal";
 import { CustomerDetailsModal } from "./CustomerDetailsModal";
+import { CustomerHistoryBadge } from "./CustomerHistoryBadge";
+import { SpendMoreNudge } from "./SpendMoreNudge";
 import {
   Minus,
   Plus,
@@ -40,6 +42,7 @@ export function CartPanel() {
     tableNumbers,
     guestCount,
     draftDiscount,
+    draftAutoApplied,
     draftCustomer,
     setOrderType,
     addTableNumber,
@@ -221,6 +224,7 @@ export function CartPanel() {
                     <span className="block text-sm font-medium truncate">
                       {draftCustomer.name} · {draftCustomer.phone}
                     </span>
+                    <CustomerHistoryBadge phone={draftCustomer.phone} className="mt-1" />
                     {orderType === "delivery" &&
                       (hasDeliveryAddress ? (
                         <span className="block text-xs text-cardamom/50 truncate">
@@ -366,9 +370,20 @@ export function CartPanel() {
       </div>
 
       <div className="px-4 py-4 border-t border-cardamom/10 space-y-1.5">
+        {draftLines.length > 0 && <SpendMoreNudge />}
         {draftLines.length > 0 && (
           <div className="pb-1">
-            {draftDiscount ? (
+            {draftDiscount && draftAutoApplied ? (
+              <div className="flex items-center justify-between rounded-lg bg-gold/15 px-3 py-2 text-sm">
+                <span className="text-gold-dark font-medium truncate pr-2">{draftDiscount.label}</span>
+                <button
+                  onClick={() => setDiscountOpen(true)}
+                  className="text-xs text-gold-dark/70 hover:text-gold-dark underline shrink-0"
+                >
+                  Other discount
+                </button>
+              </div>
+            ) : draftDiscount ? (
               <div className="flex items-center justify-between rounded-lg bg-gold/15 px-3 py-2 text-sm">
                 <span className="text-gold-dark font-medium truncate pr-2">
                   {draftDiscount.label}

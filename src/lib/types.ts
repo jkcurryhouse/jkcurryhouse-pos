@@ -173,6 +173,8 @@ export interface Customer extends CustomerContactSnapshot {
   createdAt: number;
   updatedAt: number;
   orderCount: number;
+  /** Paid, not voided/refunded orders across the POS and the website */
+  completedOrders?: number;
   lastOrderAt?: number;
 }
 
@@ -195,6 +197,10 @@ export interface PromoCode {
   percentOff: number;
   isPercent?: boolean;
   minSpend?: number;
+  /** Applied without a code to collection orders that reach minSpend */
+  autoApply?: boolean;
+  /** Subtotal from which the "spend £X more" popup shows */
+  nudgeAt?: number | null;
 }
 
 export type SyncStatus = "synced" | "queued";
