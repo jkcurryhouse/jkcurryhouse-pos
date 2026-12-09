@@ -129,6 +129,9 @@ export interface SyncError {
   type: string;
   message: string;
   at: number;
+  /** Order the failed change was about, when there is one — lets payment toasts clear
+   * themselves once that order is settled. */
+  orderId?: string;
 }
 
 function opOrderIds(op: Op): string[] {
@@ -405,9 +408,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         let next = prev;
         const merged = incoming.filter((o) => o.mergedIntoOrderId).map((o) => o.id);
         if (merged.length) next = next.filter((o) => !merged.includes(o.id));
+        // A poll that started before a payment was saved can land after the payment's own
+        // response; skip any snapshot older than the one we already hold, so a paid ticket
+        // never briefly reappears as unpaid.
+        const current = new Map(next.map((o) => [o.id, o.updatedAt ?? 0]));
         return upsertById(
           next,
-          incoming.filter((o) => !o.mergedIntoOrderId && !pending.has(o.id))
+          incoming.filter(
+            (o) =>
+              !o.mergedIntoOrderId &&
+              !pending.has(o.id) &&
+              (o.updatedAt ?? 0) >= (current.get(o.id) ?? 0)
+          )
         );
       });
     },
@@ -471,7 +483,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           // The batch itself was rejected as malformed — drop it so it can't wedge the queue.
           setSyncErrors((prev) => [
             ...prev,
-            ...batch.map((b) => ({ opId: b.id, type: b.op.type, message: e.message, at: Date.now() })),
+            ...batch.map((b) => ({ opId: b.id, type: b.op.type, message: e.message, at: Date.now(), orderId: opOrderIds(b.op)[0] })),
           ]);
           const ids = new Set(batch.map((b) => b.id));
           writeOutbox(outboxRef.current.filter((x) => !ids.has(x.id)));
@@ -496,7 +508,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             done.add(r.opId);
             setSyncErrors((prev) => [
               ...prev,
-              { opId: r.opId, type: entry.op.type, message: `${r.error ?? "Server error"} (gave up after 5 tries)`, at: Date.now() },
+              { opId: r.opId, type: entry.op.type, message: `${r.error ?? "Server error"} (gave up after 5 tries)`, at: Date.now(), orderId: opOrderIds(entry.op)[0] },
             ]);
             forceFull.current = true;
             continue;
@@ -509,7 +521,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const entry = batch.find((b) => b.id === r.opId);
           setSyncErrors((prev) => [
             ...prev,
-            { opId: r.opId, type: entry?.op.type ?? "change", message: r.error ?? "Rejected by server", at: Date.now() },
+            { opId: r.opId, type: entry?.op.type ?? "change", message: r.error ?? "Rejected by server", at: Date.now(), orderId: entry ? opOrderIds(entry.op)[0] : undefined },
           ]);
           forceFull.current = true; // re-pull to undo the optimistic change
         }
@@ -615,6 +627,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }),
     [orders, pendingIds]
   );
+
+  // Payment notifications clear themselves: once an order is settled and saved on the
+  // server, any payment warning still showing for it is out of date, so drop it.
+  useEffect(() => {
+    setSyncErrors((prev) => {
+      if (!prev.some((e) => e.orderId && e.type === "order.pay")) return prev;
+      const settled = new Set(
+        ordersWithSync
+          .filter((o) => o.syncStatus === "synced" && (o.paymentStatus === "paid" || o.paymentStatus === "refunded" || o.paymentStatus === "void"))
+          .map((o) => o.id)
+      );
+      const next = prev.filter((e) => !(e.type === "order.pay" && e.orderId && settled.has(e.orderId)));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [ordersWithSync]);
 
   // ---- Kitchen ticket printing -------------------------------------------
   // A ticket is printed when staff send an order to the kitchen. We wait until the

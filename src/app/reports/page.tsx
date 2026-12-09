@@ -7,7 +7,8 @@ import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import { BRAND } from "@/lib/brand";
 import { useReportData } from "@/lib/useReportData";
-import { totalPaid, serviceChargeAmount } from "@/lib/billing";
+import { serviceChargeAmount } from "@/lib/billing";
+import { completedAt, orderPayments, transactionsInRange } from "@/lib/reportTransactions";
 import {
   Lock,
   RotateCcw,
@@ -15,8 +16,10 @@ import {
   Percent,
   ShieldCheck,
   Printer,
+  AlertTriangle,
+  CloudOff,
 } from "lucide-react";
-import { isManagerRole } from "@/lib/types";
+import { isManagerRole, type Order } from "@/lib/types";
 
 type Range = "today" | "week" | "month" | "all";
 
@@ -52,8 +55,26 @@ function dayLabel(ts: number) {
   });
 }
 
+/** Longest transaction list shown on screen / printed before it's truncated. */
+const MAX_TXN_ROWS = 500;
+
+function txnTime(ts: number, range: Range) {
+  return new Date(ts).toLocaleString("en-GB", range === "today"
+    ? { hour: "2-digit", minute: "2-digit" }
+    : { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+/** What the guest actually paid for an order, tip included (refunds net off). */
+function orderTakings(o: Order) {
+  return orderPayments(o).reduce((s, p) => s + p.amount, 0) + o.tip;
+}
+
+function escapeHtml(v: string) {
+  return v.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}
+
 function ReportsScreen() {
-  const { staffNameById: staffName } = useStore();
+  const { staffNameById: staffName, orders: liveOrders, outboxCount } = useStore();
   const { currentStaff } = useAuth();
   const [range, setRange] = useState<Range>("today");
 
@@ -61,13 +82,15 @@ function ReportsScreen() {
   // Pulled from the database for the chosen range (falls back to this terminal's
   // cached orders when offline).
   const { orders, auditLog, loading: reportLoading, offline: reportOffline } = useReportData(since);
+  // An order counts in the range it was *settled* in, not the one it was opened in —
+  // a table opened at 23:50 and paid at 00:10 belongs to the day it was paid.
   const paidOrders = useMemo(
-    () => orders.filter((o) => o.paymentStatus === "paid" && o.createdAt >= since),
+    () => orders.filter((o) => o.paymentStatus === "paid" && completedAt(o) >= since),
     [orders, since]
   );
 
   const grossSales = useMemo(
-    () => paidOrders.reduce((s, o) => s + totalPaid(o), 0),
+    () => paidOrders.reduce((s, o) => s + orderTakings(o), 0),
     [paidOrders]
   );
 
@@ -92,15 +115,12 @@ function ReportsScreen() {
     for (const o of paidOrders) {
       if (!totals[o.staffName]) totals[o.staffName] = { orders: 0, revenue: 0 };
       totals[o.staffName].orders += 1;
-      totals[o.staffName].revenue += totalPaid(o);
+      totals[o.staffName].revenue += orderTakings(o);
     }
     return Object.entries(totals).sort((a, b) => b[1].revenue - a[1].revenue);
   }, [paidOrders]);
 
-  const discountsGiven = useMemo(
-    () => orders.filter((o) => o.discount && o.createdAt >= since),
-    [orders, since]
-  );
+  const discountsGiven = useMemo(() => paidOrders.filter((o) => o.discount), [paidOrders]);
   const discountTotal = discountsGiven.reduce((s, o) => s + (o.discount?.amount ?? 0), 0);
 
   // Cash/card sales totals for the selected range — payments are the
@@ -108,17 +128,20 @@ function ReportsScreen() {
   // individual Payment entries (across all payment statuses, since a
   // partially-paid or since-refunded order still had real cash/card
   // movement) rather than re-deriving from order totals.
-  const paymentsInRange = useMemo(() => {
-    const list: { orderId: string; method: string; amount: number; takenAt: number }[] = [];
-    for (const o of orders) {
-      for (const p of o.payments) {
-        if (p.amount > 0 && p.takenAt >= since) {
-          list.push({ orderId: o.id, method: p.method, amount: p.amount, takenAt: p.takenAt });
-        }
-      }
-    }
-    return list;
-  }, [orders, since]);
+  // Every payment and refund in the range (including part-payments on a split bill
+  // that's still open, and website card payments).
+  const transactions = useMemo(() => transactionsInRange(orders, since), [orders, since]);
+  const paymentsInRange = useMemo(() => transactions.filter((t) => t.amount > 0), [transactions]);
+  const refundsInRange = useMemo(() => transactions.filter((t) => t.amount < 0), [transactions]);
+  const refundTotal = refundsInRange.reduce((s, t) => s - t.amount, 0);
+  const takingsTotal = transactions.reduce((s, t) => s + t.amount, 0);
+
+  // Tickets still waiting on payment — their money isn't in the report until settled,
+  // so flag them before the manager closes up.
+  const openTickets = useMemo(
+    () => liveOrders.filter((o) => o.paymentStatus === "unpaid" || o.paymentStatus === "partial"),
+    [liveOrders]
+  );
 
   const cashSalesTotal = useMemo(
     () => paymentsInRange.filter((p) => p.method === "cash").reduce((s, p) => s + p.amount, 0),
@@ -131,8 +154,8 @@ function ReportsScreen() {
   const cardSalesTotal = cardPayments.reduce((s, p) => s + p.amount, 0);
 
   const serviceChargesGiven = useMemo(
-    () => orders.filter((o) => o.serviceChargePercent && o.createdAt >= since),
-    [orders, since]
+    () => paidOrders.filter((o) => o.serviceChargePercent),
+    [paidOrders]
   );
   const serviceChargeTotal = serviceChargesGiven.reduce(
     (s, o) => s + serviceChargeAmount(o),
@@ -190,10 +213,10 @@ function ReportsScreen() {
       }
     }
     for (const o of discountsGiven) {
-      bucket(o.createdAt).discountTotal += o.discount?.amount ?? 0;
+      bucket(completedAt(o)).discountTotal += o.discount?.amount ?? 0;
     }
     for (const o of serviceChargesGiven) {
-      bucket(o.createdAt).serviceChargeTotal += serviceChargeAmount(o);
+      bucket(completedAt(o)).serviceChargeTotal += serviceChargeAmount(o);
     }
 
     return Object.values(days).sort((a, b) => b.sortKey - a.sortKey);
@@ -223,8 +246,32 @@ function ReportsScreen() {
       <tr><td>Cash sales</td><td style="text-align:right">£${cashSalesTotal.toFixed(2)}</td></tr>
       <tr><td>Card sales</td><td style="text-align:right">£${cardSalesTotal.toFixed(2)} (${cardPayments.length} txn${cardPayments.length === 1 ? "" : "s"})</td></tr>
       <tr><td>Service charge</td><td style="text-align:right">£${serviceChargeTotal.toFixed(2)}${serviceChargesGiven.length > 0 ? ` (avg ${avgServiceChargePct.toFixed(1).replace(".0", "")}%)` : ""}</td></tr>
-      <tr class="grand"><td>Total transactions</td><td style="text-align:right">${paymentsInRange.length}</td></tr>
+      <tr><td>Refunds</td><td style="text-align:right">${refundTotal > 0 ? `−£${refundTotal.toFixed(2)} (${refundsInRange.length})` : "—"}</td></tr>
+      <tr><td>Takings after refunds</td><td style="text-align:right">£${takingsTotal.toFixed(2)}</td></tr>
+      <tr class="grand"><td>Total transactions</td><td style="text-align:right">${transactions.length}</td></tr>
     `;
+
+    const shownTxns = transactions.slice(-MAX_TXN_ROWS);
+    const txnRows =
+      shownTxns
+        .map(
+          (t) => `
+      <tr>
+        <td>${txnTime(t.takenAt, range)} #${t.orderNumber}<br/><span style="color:#777">${t.amount < 0 ? "Refund" : t.method === "card" ? "Card" : "Cash"}${t.channel === "online" ? " · Website" : ""} · ${escapeHtml(t.takenByStaffId === "online" ? "Website" : staffName(t.takenByStaffId))}</span></td>
+        <td style="text-align:right">${t.amount < 0 ? "−" : ""}£${Math.abs(t.amount).toFixed(2)}</td>
+      </tr>`
+        )
+        .join("") || `<tr><td style="color:#999">No transactions in this range</td></tr>`;
+    const txnNote =
+      transactions.length > shownTxns.length
+        ? `<p class="meta">Showing the latest ${shownTxns.length} of ${transactions.length}.</p>`
+        : "";
+    const warnings = [
+      outboxCount > 0 ? `${outboxCount} change${outboxCount === 1 ? "" : "s"} on this till not yet saved — reprint once synced.` : "",
+      openTickets.length > 0 ? `${openTickets.length} ticket${openTickets.length === 1 ? "" : "s"} still awaiting payment.` : "",
+    ].filter(Boolean);
+    const warningHtml = warnings.length ? `<p class="warn">${warnings.join("<br/>")}</p>` : "";
+
 
     const dailyRows =
       dailyBreakdown
@@ -287,17 +334,23 @@ function ReportsScreen() {
             td { padding: 3px 0; vertical-align: top; }
             .grand { font-weight: bold; border-top: 1px dashed #999; }
             .grand td { padding-top: 6px; }
+            p.warn { font-size: 11px; margin: 0 0 10px; padding: 6px; border: 1px dashed #000; }
           </style>
         </head>
         <body>
           <h1>${BRAND.receiptHeading}</h1>
           <p class="meta">Daily report · ${RANGE_LABELS[range]}<br/>Printed ${new Date().toLocaleString()}</p>
+          ${warningHtml}
 
           <h2>Summary</h2>
           <table>${summaryRows}</table>
 
           <h2>Daily breakdown</h2>
           <table>${dailyRows}</table>
+
+          <h2>All transactions</h2>
+          ${txnNote}
+          <table>${txnRows}</table>
 
           <h2>Best-selling items</h2>
           <table>${bestSellerRows}</table>
@@ -371,6 +424,31 @@ function ReportsScreen() {
           </div>
         </div>
 
+        {(outboxCount > 0 || (range === "today" && openTickets.length > 0)) && (
+          <div className="rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 mb-4 text-sm space-y-1">
+            {outboxCount > 0 && (
+              <p className="flex items-start gap-2">
+                <CloudOff size={15} className="mt-0.5 shrink-0 text-chili" />
+                <span>
+                  {outboxCount} change{outboxCount === 1 ? "" : "s"} on this till still saving — they&apos;re
+                  included below, but wait for them to sync before closing the till.
+                </span>
+              </p>
+            )}
+            {range === "today" && openTickets.length > 0 && (
+              <p className="flex items-start gap-2">
+                <AlertTriangle size={15} className="mt-0.5 shrink-0 text-gold-dark" />
+                <span>
+                  {openTickets.length} ticket{openTickets.length === 1 ? "" : "s"} still awaiting payment
+                  ({openTickets.map((o) => `#${o.orderNumber}`).slice(0, 8).join(", ")}
+                  {openTickets.length > 8 ? "…" : ""}). Settle {openTickets.length === 1 ? "it" : "them"} on{" "}
+                  <a href="/payments" className="underline underline-offset-2">Payments</a> so today&apos;s report is complete.
+                </span>
+              </p>
+            )}
+          </div>
+        )}
+
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
           <SummaryCard label="Net sales" value={`£${grossSales.toFixed(2)}`} />
           <SummaryCard label="Orders" value={String(paidOrders.length)} />
@@ -395,7 +473,12 @@ function ReportsScreen() {
           />
           <SummaryCard
             label="Total transactions"
-            value={String(paymentsInRange.length)}
+            value={String(transactions.length)}
+            sub={
+              refundsInRange.length > 0
+                ? `incl. ${refundsInRange.length} refund${refundsInRange.length === 1 ? "" : "s"} (−£${refundTotal.toFixed(2)})`
+                : undefined
+            }
           />
         </div>
 
@@ -440,6 +523,61 @@ function ReportsScreen() {
             </table>
             {dailyBreakdown.length === 0 && (
               <p className="text-sm text-cardamom/35 text-center py-6">No sales in this range</p>
+            )}
+          </div>
+        </section>
+
+        <section className="rounded-xl border border-cardamom/10 bg-white p-4 mb-6">
+          <div className="flex items-baseline justify-between mb-3">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-cardamom/50">
+              All transactions
+            </h2>
+            <span className="text-xs text-cardamom/50 tabular-nums">
+              {transactions.length} · £{takingsTotal.toFixed(2)} after refunds
+            </span>
+          </div>
+          <div className="max-h-96 overflow-y-auto">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-white">
+                <tr className="text-left text-[11px] uppercase tracking-wide text-cardamom/40">
+                  <th className="font-medium pb-2 pr-3">Time</th>
+                  <th className="font-medium pb-2 pr-3">Order</th>
+                  <th className="font-medium pb-2 pr-3">Type</th>
+                  <th className="font-medium pb-2 pr-3">Taken by</th>
+                  <th className="font-medium pb-2 text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {transactions
+                  .slice(-MAX_TXN_ROWS)
+                  .reverse()
+                  .map((t) => (
+                    <tr key={t.id} className="border-t border-cardamom/8">
+                      <td className="py-1.5 pr-3 tabular-nums text-cardamom/60">{txnTime(t.takenAt, range)}</td>
+                      <td className="py-1.5 pr-3">
+                        #{t.orderNumber}
+                        {t.channel === "online" && <span className="text-cardamom/40"> · Website</span>}
+                      </td>
+                      <td className="py-1.5 pr-3 text-cardamom/70">
+                        {t.amount < 0 ? "Refund" : t.method === "card" ? "Card" : "Cash"}
+                      </td>
+                      <td className="py-1.5 pr-3 text-cardamom/60">
+                        {t.takenByStaffId === "online" ? "Website" : staffName(t.takenByStaffId)}
+                      </td>
+                      <td className={`py-1.5 text-right tabular-nums font-medium ${t.amount < 0 ? "text-chili" : ""}`}>
+                        {t.amount < 0 ? "−" : ""}£{Math.abs(t.amount).toFixed(2)}
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+            {transactions.length === 0 && (
+              <p className="text-sm text-cardamom/35 text-center py-6">No transactions in this range</p>
+            )}
+            {transactions.length > MAX_TXN_ROWS && (
+              <p className="text-xs text-cardamom/40 text-center pt-2">
+                Showing the latest {MAX_TXN_ROWS} of {transactions.length}
+              </p>
             )}
           </div>
         </section>

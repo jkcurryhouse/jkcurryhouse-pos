@@ -7,6 +7,8 @@ import { RequireAuth } from "@/components/RequireAuth";
 import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import { totalPaid } from "@/lib/billing";
+import { transactionsInRange } from "@/lib/reportTransactions";
+import Link from "next/link";
 import {
   Lock,
   PlusCircle,
@@ -14,6 +16,9 @@ import {
   Download,
   ShieldAlert,
   CheckCircle2,
+  AlertTriangle,
+  CloudOff,
+  FileText,
 } from "lucide-react";
 import { isManagerRole } from "@/lib/types";
 
@@ -29,7 +34,7 @@ function downloadCsv(filename: string, rows: string[][]) {
 }
 
 function TillScreen() {
-  const { orders, currentTill, openTill, addCashMovement, closeTill } = useStore();
+  const { orders, currentTill, openTill, addCashMovement, closeTill, outboxCount, staffNameById } = useStore();
   const { currentStaff } = useAuth();
   const [floatInput, setFloatInput] = useState("150");
   const [movementAmount, setMovementAmount] = useState("");
@@ -94,25 +99,37 @@ function TillScreen() {
   const cashOut = currentTill?.cashMovements.filter((m) => m.type === "out").reduce((s, m) => s + m.amount, 0) ?? 0;
   const expectedCash = (currentTill?.openingFloat ?? 0) + salesByMethod.cash + cashIn - cashOut;
 
+  // Every payment and refund taken since the till opened (or since midnight if no
+  // session is open) — this is what the end-of-day export contains.
+  const sessionStart = currentTill?.openedAt ?? new Date(new Date().setHours(0, 0, 0, 0)).getTime();
+  const sessionTransactions = useMemo(
+    () => transactionsInRange(orders, sessionStart),
+    [orders, sessionStart]
+  );
+  const openTickets = useMemo(
+    () => orders.filter((o) => o.paymentStatus === "unpaid" || o.paymentStatus === "partial"),
+    [orders]
+  );
+
   function handleExport() {
     const rows: string[][] = [
-      ["Order #", "Type", "Channel", "Staff", "Method", "Amount", "Tip", "Status", "Taken at"],
+      ["Order #", "Type", "Channel", "Order staff", "Taken by", "Method", "Amount", "Order tip", "Order status", "Taken at"],
     ];
-    for (const o of orders) {
-      if (o.payments.length === 0) continue;
-      for (const p of o.payments) {
-        rows.push([
-          String(o.orderNumber),
-          o.orderType,
-          o.channel,
-          o.staffName,
-          p.method,
-          p.amount.toFixed(2),
-          o.tip.toFixed(2),
-          o.paymentStatus,
-          new Date(p.takenAt).toISOString(),
-        ]);
-      }
+    const byId = new Map(orders.map((o) => [o.id, o]));
+    for (const t of sessionTransactions) {
+      const o = byId.get(t.orderId)!;
+      rows.push([
+        String(t.orderNumber),
+        t.orderType,
+        t.channel,
+        t.staffName,
+        t.takenByStaffId === "online" ? "Website" : staffNameById(t.takenByStaffId),
+        t.amount < 0 ? "refund" : t.method,
+        t.amount.toFixed(2),
+        o.tip.toFixed(2),
+        o.paymentStatus,
+        new Date(t.takenAt).toISOString(),
+      ]);
     }
     downloadCsv(`jk-curryhouse-pos-eod-${new Date().toISOString().slice(0, 10)}.csv`, rows);
   }
@@ -289,6 +306,27 @@ function TillScreen() {
               <p className="text-[11px] text-cardamom/40 mb-4">
                 Opening float + cash sales + cash in − cash out
               </p>
+              <p className="text-xs text-cardamom/55 mb-3">
+                {sessionTransactions.length} transaction{sessionTransactions.length === 1 ? "" : "s"} this session ·{" "}
+                <Link href="/reports" className="inline-flex items-center gap-1 underline underline-offset-2">
+                  <FileText size={12} /> Today&apos;s report
+                </Link>
+              </p>
+              {!closedSummary && outboxCount > 0 && (
+                <p className="flex items-start gap-2 rounded-lg bg-chili/10 text-chili-dark text-xs p-2.5 mb-3">
+                  <CloudOff size={14} className="mt-0.5 shrink-0" />
+                  {outboxCount} change{outboxCount === 1 ? "" : "s"} on this till still saving. Best to wait until
+                  they&apos;ve synced so every payment shows in today&apos;s report before closing.
+                </p>
+              )}
+              {!closedSummary && openTickets.length > 0 && (
+                <p className="flex items-start gap-2 rounded-lg bg-gold/10 text-gold-dark text-xs p-2.5 mb-3">
+                  <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+                  {openTickets.length} ticket{openTickets.length === 1 ? "" : "s"} still awaiting payment (
+                  {openTickets.map((o) => `#${o.orderNumber}`).slice(0, 8).join(", ")}
+                  {openTickets.length > 8 ? "…" : ""}) — their takings won&apos;t be in today&apos;s report.
+                </p>
+              )}
               {closedSummary ? (
                 <div
                   className={`rounded-lg p-3 flex items-start gap-2 text-sm ${
@@ -326,6 +364,20 @@ function TillScreen() {
                   />
                   <button
                     onClick={() => {
+                      if (
+                        outboxCount > 0 &&
+                        !window.confirm(
+                          `${outboxCount} change${outboxCount === 1 ? " hasn't" : "s haven't"} synced yet. They'll be saved before the till closes, but today's report won't show them until then. Close anyway?`
+                        )
+                      )
+                        return;
+                      if (
+                        openTickets.length > 0 &&
+                        !window.confirm(
+                          `${openTickets.length} ticket${openTickets.length === 1 ? " is" : "s are"} still awaiting payment and won't be in today's report. Close the till anyway?`
+                        )
+                      )
+                        return;
                       const counted = parseFloat(countedInput || "0");
                       closeTill(counted, currentStaff!.id);
                       setClosedSummary({

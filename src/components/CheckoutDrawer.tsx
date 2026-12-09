@@ -2,7 +2,7 @@
 
 import { printDocument } from "@/lib/print";
 import { customerReceiptHtml, customerReceiptEpos, londonDateTime, type ReceiptRow, type ReceiptInput } from "@/lib/customerReceipt";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Order, PaymentMethod } from "@/lib/types";
 import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
@@ -19,6 +19,9 @@ const SERVICE_CHARGE_PRESETS = [0, 10, 12.5];
 // larger dine-in parties. This only pre-selects the default — staff/the
 // customer can always change or remove it below.
 const SERVICE_CHARGE_SUGGEST_GUESTS = 6;
+// How long the "Payment complete" confirmation stays before closing by itself.
+const AUTO_CLOSE_MS = 2500;
+const AUTO_CLOSE_WITH_CHANGE_MS = 6000;
 
 interface PendingPayment {
   id: string;
@@ -45,8 +48,14 @@ function lineDetails(i: Order["items"][number]): string[] {
 }
 
 export function CheckoutDrawer({ order, onClose }: { order: Order; onClose: () => void }) {
-  const { recordPayment, settings } = useStore();
+  const { recordPayment, settings, orders } = useStore();
   const { currentStaff } = useAuth();
+  // The live copy of this order, so the drawer notices if it gets settled elsewhere.
+  const liveOrder = orders.find((o) => o.id === order.id);
+  // Parents pass a fresh onClose each render; keep the latest in a ref so the auto-close
+  // timer isn't restarted every time the store polls.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   const itemsSubtotal = useMemo(() => rawSubtotal(order), [order]);
   const discountAmount = order.discount?.amount ?? 0;
@@ -139,8 +148,24 @@ export function CheckoutDrawer({ order, onClose }: { order: Order; onClose: () =
       canEditServiceCharge ? serviceChargePctResolved * 100 : undefined
     );
     setDone(true);
-    setTimeout(onClose, 1400);
   }
+
+  // Once payment is complete the confirmation clears itself — a little longer when
+  // there's change to hand back, so the amount stays on screen while it's counted out.
+  const lastChangeDue = pending[pending.length - 1]?.changeGiven ?? 0;
+  useEffect(() => {
+    if (!done) return;
+    const t = setTimeout(() => onCloseRef.current(), lastChangeDue > 0 ? AUTO_CLOSE_WITH_CHANGE_MS : AUTO_CLOSE_MS);
+    return () => clearTimeout(t);
+  }, [done, lastChangeDue]);
+
+  // Paid, voided, refunded or merged away on another terminal (or by the website) while
+  // this drawer was open: nothing is left to take, so close it.
+  useEffect(() => {
+    if (done) return;
+    if (!liveOrder || liveOrder.paymentStatus === "paid" || liveOrder.paymentStatus === "void" || liveOrder.paymentStatus === "refunded")
+      onCloseRef.current();
+  }, [done, liveOrder]);
 
   function printReceipt(kind: "bill" | "receipt") {
     // A "bill" is printed before payment for the guest to review — no tip line yet.
@@ -230,11 +255,15 @@ export function CheckoutDrawer({ order, onClose }: { order: Order; onClose: () =
               <p className="text-sm text-cardamom/60">Give £{lastChange.toFixed(2)} change</p>
             )}
             <button
-              onClick={() => printReceipt("receipt")}
+              onClick={() => {
+                printReceipt("receipt");
+                onClose();
+              }}
               className="flex items-center gap-1.5 text-sm font-medium border border-cardamom/15 rounded-full px-4 py-2 hover:bg-cardamom/5 mt-2"
             >
               <Printer size={15} /> Print receipt
             </button>
+            <p className="text-[11px] text-cardamom/40">Closes automatically</p>
           </div>
         ) : (
           <>

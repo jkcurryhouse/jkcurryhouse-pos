@@ -2,7 +2,7 @@
 
 import { printDocument } from "@/lib/print";
 import { customerReceiptHtml, customerReceiptEpos, londonDateTime, type ReceiptRow, type ReceiptInput } from "@/lib/customerReceipt";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import { Order } from "@/lib/types";
@@ -22,6 +22,9 @@ import {
 
 const TIP_PRESETS = [0, 0.1, 0.125, 0.15];
 const MAX_SEATS = 6;
+// How long a "paid" confirmation stays before moving on by itself.
+const AUTO_ADVANCE_MS = 2500;
+const AUTO_ADVANCE_WITH_CHANGE_MS = 6000;
 
 export function SplitBillModal({ order, onClose }: { order: Order; onClose: () => void }) {
   const { currentStaff } = useAuth();
@@ -33,6 +36,23 @@ export function SplitBillModal({ order, onClose }: { order: Order; onClose: () =
   );
   const [phase, setPhase] = useState<"assign" | "pay" | "done">("assign");
   const [seatIndex, setSeatIndex] = useState(0);
+  const { orders } = useStore();
+  const liveOrder = orders.find((o) => o.id === order.id);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  // "All seats paid" clears itself once the bill is settled.
+  useEffect(() => {
+    if (phase !== "done") return;
+    const t = setTimeout(() => onCloseRef.current(), AUTO_ADVANCE_MS);
+    return () => clearTimeout(t);
+  }, [phase]);
+
+  // Settled, voided or merged away elsewhere before any seat was paid here: close.
+  useEffect(() => {
+    if (phase !== "assign") return;
+    if (!liveOrder || liveOrder.paymentStatus !== "unpaid") onCloseRef.current();
+  }, [phase, liveOrder]);
 
   function resize(n: number) {
     setSeatCount(n);
@@ -221,6 +241,7 @@ export function SplitBillModal({ order, onClose }: { order: Order; onClose: () =
 
         {phase === "pay" && (
           <SeatPayment
+            key={seatIndex}
             order={order}
             assignment={assignment}
             seatIndex={seatIndex}
@@ -278,6 +299,17 @@ function SeatPayment({
   const [processing, setProcessing] = useState(false);
   const [paid, setPaid] = useState(false);
   const [changeGiven, setChangeGiven] = useState(0);
+  const isLastSeat = seatIndex + 1 >= seatCount;
+  const onPaidRef = useRef(onPaid);
+  onPaidRef.current = onPaid;
+
+  // When the last seat has paid the bill is complete, so move on without a tap.
+  // Earlier seats still wait for "Next seat" — the next guest may not be ready yet.
+  useEffect(() => {
+    if (!paid || !isLastSeat) return;
+    const t = setTimeout(() => onPaidRef.current(), changeGiven > 0 ? AUTO_ADVANCE_WITH_CHANGE_MS : AUTO_ADVANCE_MS);
+    return () => clearTimeout(t);
+  }, [paid, isLastSeat, changeGiven]);
 
   const vatRate = settings?.vatRatePercent ?? 20;
   const vat = vatPortion(seatNet, vatRate);
