@@ -110,6 +110,12 @@ function KdsScreen() {
             >
               Payments
             </Link>
+            <Link
+              href="/reservations"
+              className="text-sm px-3 py-1.5 rounded-full font-medium text-white/50 hover:bg-white/5"
+            >
+              Reservations
+            </Link>
             {isManagerRole(currentStaff?.role) && (
               <>
                 <Link

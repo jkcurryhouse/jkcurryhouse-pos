@@ -259,6 +259,7 @@ export interface TillSession {
 }
 
 export type AuditActionType =
+  | "reservation"
   | "refund"
   | "void"
   | "staff-discount"
@@ -289,3 +290,22 @@ export interface AuditLogEntry {
 }
 
 
+
+/** A table booking made on the website (shared `Reservation` table). */
+export type ReservationStatus = "PENDING" | "CONFIRMED" | "CANCELLED";
+
+export interface Reservation {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  /** Booking day in the restaurant's local calendar, "YYYY-MM-DD" */
+  dateKey: string;
+  /** Slot time, "HH:MM" (24h) */
+  time: string;
+  partySize: number;
+  specialRequest?: string;
+  status: ReservationStatus;
+  createdAt: number;
+  updatedAt: number;
+}

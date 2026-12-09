@@ -30,6 +30,8 @@ import { printDocument, kitchenPrintingEnabled, printMethod } from "./print";
 import { kitchenTicketHtml, kitchenTicketEpos } from "./kitchenTicket";
 import {
   AuditLogEntry,
+  Reservation,
+  ReservationStatus,
   Customer,
   CustomerContactSnapshot,
   MenuCategory,
@@ -160,6 +162,7 @@ interface CacheShape {
   tillSessions: TillSession[];
   auditLog: AuditLogEntry[];
   customers: Customer[];
+  reservations: Reservation[];
   serverTime: number | null;
 }
 
@@ -175,6 +178,8 @@ interface SyncResponse {
   tillSessions: TillSession[];
   auditLog: AuditLogEntry[];
   customers: Customer[];
+  /** Absent from servers older than the Reservations feature */
+  reservations?: Reservation[];
 }
 
 interface OpsResponse {
@@ -195,6 +200,13 @@ interface StoreShape {
   tillSessions: TillSession[];
   auditLog: AuditLogEntry[];
   customers: Customer[];
+  /** Website table bookings, from yesterday onward */
+  reservations: Reservation[];
+  /** Confirm, cancel or reopen a booking. Needs the server (confirming emails the guest). */
+  setReservationStatus: (
+    id: string,
+    status: ReservationStatus
+  ) => Promise<{ ok: true; emailSent: boolean } | { ok: false; error: string }>;
   // sync status
   outboxCount: number;
   syncErrors: SyncError[];
@@ -317,6 +329,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [tillSessions, setTillSessions] = useState<TillSession[]>([]);
   const [auditLog, setAuditLog] = useState<AuditLogEntry[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [reservations, setReservations] = useState<Reservation[]>([]);
+  const reservationsRef = useRef(reservations);
+  reservationsRef.current = reservations;
   const [serverTime, setServerTime] = useState<number | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
 
@@ -345,6 +360,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setTillSessions(c.tillSessions ?? []);
     setAuditLog(c.auditLog ?? []);
     setCustomers(c.customers ?? []);
+    setReservations(c.reservations ?? []);
     setServerTime(c.serverTime ?? null);
     const ob = loadOutbox();
     outboxRef.current = ob;
@@ -364,6 +380,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       tillSessions,
       auditLog: auditLog.slice(-2000),
       customers,
+      reservations,
       serverTime,
     };
     try {
@@ -371,7 +388,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // storage full — the server is the source of truth, so this is only a cache
     }
-  }, [hydrated, orders, menuItems, categories, promoCodes, settings, staffDirectory, tillSessions, auditLog, customers, serverTime]);
+  }, [hydrated, orders, menuItems, categories, promoCodes, settings, staffDirectory, tillSessions, auditLog, customers, reservations, serverTime]);
 
   const writeOutbox = useCallback((next: OutboxEntry[]) => {
     outboxRef.current = next;
@@ -439,6 +456,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setTillSessions(r.tillSessions);
         setAuditLog(r.auditLog);
         setCustomers(r.customers.filter((c) => !c.anonymised));
+        if (r.reservations) setReservations(r.reservations);
       } else {
         if (r.categories.length)
           setCategories((prev) =>
@@ -462,6 +480,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (r.auditLog.length) setAuditLog((prev) => upsertById(prev, r.auditLog));
         if (r.customers.length)
           setCustomers((prev) => upsertById(prev, r.customers).filter((c) => !c.anonymised));
+        if (r.reservations?.length) setReservations((prev) => upsertById(prev, r.reservations!));
       }
       setServerTime(r.serverTime);
       setLastSyncedAt(Date.now());
@@ -1072,6 +1091,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [patchOrder, enqueue]
   );
 
+  const setReservationStatus = useCallback(
+    async (id: string, status: ReservationStatus) => {
+      const before = reservationsRef.current.find((r) => r.id === id);
+      // Show the change straight away; put it back if the server says no.
+      setReservations((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)));
+      try {
+        const res = await api<{ reservation: Reservation; emailSent: boolean }>(`/api/reservations/${id}`, {
+          method: "PATCH",
+          body: { status },
+        });
+        setReservations((prev) => upsertById(prev, [res.reservation]));
+        return { ok: true as const, emailSent: res.emailSent };
+      } catch (e) {
+        if (before) setReservations((prev) => prev.map((r) => (r.id === id ? before : r)));
+        return { ok: false as const, error: e instanceof Error ? e.message : "Couldn't update the booking" };
+      }
+    },
+    []
+  );
+
   const simulateOnlineOrder = useCallback(() => {
     api("/api/demo/online-order", { method: "POST" })
       .then(() => kick.current())
@@ -1270,6 +1309,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       tillSessions,
       auditLog,
       customers,
+      reservations,
+      setReservationStatus,
       outboxCount: outbox.length,
       syncErrors,
       dismissSyncError,
@@ -1318,7 +1359,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       ordersWithSync, menuItems, categories, promoCodes, settings, staffDirectory, staffNameById,
-      nextOrderNumber, tillSessions, auditLog, customers, outbox.length, syncErrors, dismissSyncError,
+      nextOrderNumber, tillSessions, auditLog, customers, reservations, setReservationStatus, outbox.length, syncErrors, dismissSyncError,
       lastSyncedAt, serverTime, refreshNow, draftLines, orderType, tableNumbers, addTableNumber,
       removeTableNumber, guestCount, draftScheduledFor, draftDiscount, draftAutoApplied, draftNextOffer, draftCustomer, findCustomerByPhone,
       addDraftLine, removeDraftLine, updateDraftQuantity, clearDraft, submitOrder, toggleOutOfStock,

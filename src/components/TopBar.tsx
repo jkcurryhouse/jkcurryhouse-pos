@@ -11,11 +11,13 @@ import { useConnectivity } from "@/lib/connectivity";
 import { useStore } from "@/lib/store";
 import { BrandMark } from "@/components/BrandMark";
 import { isManagerRole } from "@/lib/types";
+import { londonDateKey, pendingBookingCount } from "@/lib/reservations";
 
 const NAV = [
   { href: "/order", label: "Order" },
   { href: "/kds", label: "Kitchen Display" },
   { href: "/payments", label: "Payments" },
+  { href: "/reservations", label: "Reservations" },
   { href: "/till", label: "Till", managerOnly: true },
   { href: "/reports", label: "Reports", managerOnly: true },
   { href: "/admin", label: "Admin", managerOnly: true },
@@ -26,7 +28,9 @@ export function TopBar() {
   const { currentStaff, logout, switchAccount } = useAuth();
   const [changingPassword, setChangingPassword] = useState(false);
   const { isOnline, toggleSimulatedOffline } = useConnectivity();
-  const { outboxCount: queuedCount, syncErrors, dismissSyncError, refreshNow } = useStore();
+  const { outboxCount: queuedCount, syncErrors, dismissSyncError, refreshNow, reservations } = useStore();
+  // Website bookings still waiting for a member of staff to confirm them.
+  const pendingBookings = pendingBookingCount(reservations, londonDateKey());
   const [printKitchen, setPrintKitchen] = useState(true);
   const [paperMm, setPaperMm] = useState(80);
   const [method, setMethod] = useState<PrintMethod>("browser");
@@ -60,6 +64,14 @@ export function TopBar() {
               }`}
             >
               {n.label}
+              {n.href === "/reservations" && pendingBookings > 0 && (
+                <span
+                  className="ml-1.5 bg-chili text-ivory rounded-full px-1.5 text-[10px] font-semibold"
+                  title={`${pendingBookings} booking${pendingBookings === 1 ? "" : "s"} to confirm`}
+                >
+                  {pendingBookings}
+                </span>
+              )}
             </Link>
           ))}
         </nav>

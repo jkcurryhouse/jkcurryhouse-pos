@@ -1,7 +1,7 @@
 // JK Curryhouse POS service worker — caches the app shell so the order screen keeps
 // working through short connectivity drops, per requirement 1.6.
-const CACHE_NAME = "jk-curryhouse-pos-shell-v3";
-const SHELL_URLS = ["/", "/order", "/kds", "/payments", "/till", "/reports", "/admin"];
+const CACHE_NAME = "jk-curryhouse-pos-shell-v4";
+const SHELL_URLS = ["/", "/order", "/kds", "/payments", "/reservations", "/till", "/reports", "/admin"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

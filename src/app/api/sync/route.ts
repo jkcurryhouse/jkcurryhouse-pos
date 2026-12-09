@@ -10,6 +10,7 @@ import {
   serializeAudit,
   serializeCustomer,
   serializeMenuItem,
+  serializeReservation,
   serializeSettings,
 } from "@/server/serialize";
 import { RESTAURANT_ID } from "@/server/ops";
@@ -21,6 +22,8 @@ export const dynamic = "force-dynamic";
 const DAY = 24 * 60 * 60 * 1000;
 const BOOT_ORDER_WINDOW_DAYS = 3;
 const BOOT_HISTORY_DAYS = 31;
+/** Bookings from yesterday onward reach the tills; the website takes them up to 90 days ahead. */
+const BOOT_RESERVATION_PAST_DAYS = 1;
 
 /**
  * GET /api/sync            -> full bootstrap for a POS/KDS terminal
@@ -47,7 +50,7 @@ export const GET = handler(async (req: NextRequest) => {
   if (!sinceParam) {
     const windowStart = new Date(serverTime - BOOT_ORDER_WINDOW_DAYS * DAY);
     const historyStart = new Date(serverTime - BOOT_HISTORY_DAYS * DAY);
-    const [items, promos, orders, tills, audit, customers] = await Promise.all([
+    const [items, promos, orders, tills, audit, customers, reservations] = await Promise.all([
       db.menuItem.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
       db.offer.findMany({ where: { active: true, isGeneral: true } }),
       loadOrders(db, {
@@ -59,6 +62,11 @@ export const GET = handler(async (req: NextRequest) => {
       loadTillSessions(db, { restaurantId: r, OR: [{ openedAt: { gte: historyStart } }, { closedAt: null }] }),
       db.auditLog.findMany({ where: { restaurantId: r, at: { gte: windowStart } } }),
       db.customer.findMany({ where: { restaurantId: r, anonymisedAt: null }, take: 10000 }),
+      db.reservation.findMany({
+        where: { date: { gte: new Date(serverTime - (BOOT_RESERVATION_PAST_DAYS + 1) * DAY) } },
+        orderBy: { date: "asc" },
+        take: 5000,
+      }),
     ]);
     const completed = await completedOrderCounts(db);
     return json({
@@ -73,13 +81,14 @@ export const GET = handler(async (req: NextRequest) => {
       tillSessions: tills,
       auditLog: audit.map(serializeAudit),
       customers: customers.map((c) => serializeCustomer(c, completed)),
+      reservations: reservations.map(serializeReservation),
     });
   }
 
   // 5s overlap covers transactions that committed just after the previous poll read.
   const since = new Date(Math.max(0, Number(sinceParam) - 5000));
   const changed = { gt: since };
-  const [items, promos, orders, tillSessions, audit, customers] = await Promise.all([
+  const [items, promos, orders, tillSessions, audit, customers, reservations] = await Promise.all([
     db.menuItem.findMany({ where: { updatedAt: changed } }),
     db.offer.findMany({ where: { updatedAt: changed, isGeneral: true } }),
     // merged tombstones are included so terminals can drop them
@@ -87,6 +96,8 @@ export const GET = handler(async (req: NextRequest) => {
     loadTillSessions(db, { restaurantId: r, updatedAt: changed }),
     db.auditLog.findMany({ where: { restaurantId: r, at: changed } }),
     db.customer.findMany({ where: { restaurantId: r, updatedAt: changed } }),
+    // New website bookings, and confirmations/cancellations from any till or the website admin
+    db.reservation.findMany({ where: { updatedAt: changed } }),
   ]);
   // A paid/voided order changes its customer's completed-order count, so resend those
   // customers too (paying an order doesn't touch the customer row).
@@ -107,6 +118,7 @@ export const GET = handler(async (req: NextRequest) => {
     tillSessions,
     auditLog: audit.map(serializeAudit),
     customers: allCustomers.map((c) => serializeCustomer(c, completed)),
+    reservations: reservations.map(serializeReservation),
   });
 });
 

@@ -7,6 +7,7 @@ import {
   CreditCard,
   Landmark,
   BarChart3,
+  CalendarDays,
 } from "lucide-react";
 
 export default function Home() {
@@ -28,7 +29,7 @@ export default function Home() {
           order data. Managers run the menu, staff, promotions and reporting from the admin panel.
         </p>
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-4 mt-10 w-full max-w-4xl">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-10 w-full max-w-4xl">
           <Link
             href="/order"
             className="group rounded-2xl border border-cardamom/10 bg-white p-6 text-left hover:border-gold/50 hover:shadow-ticket transition-all"
@@ -57,6 +58,16 @@ export default function Home() {
             <h2 className="font-display text-xl mt-4">Take payment</h2>
             <p className="text-sm text-cardamom/55 mt-1">
               Card, cash, split bills, tips, refunds/voids.
+            </p>
+          </Link>
+          <Link
+            href="/reservations"
+            className="group rounded-2xl border border-cardamom/10 bg-white p-6 text-left hover:border-gold/50 hover:shadow-ticket transition-all"
+          >
+            <CalendarDays className="text-jade" size={26} />
+            <h2 className="font-display text-xl mt-4">Reservations</h2>
+            <p className="text-sm text-cardamom/55 mt-1">
+              Website table bookings — confirm, cancel, seat.
             </p>
           </Link>
           <Link

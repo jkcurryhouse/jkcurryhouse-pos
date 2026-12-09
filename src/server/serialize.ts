@@ -10,9 +10,11 @@ import type {
   ModifierGroup,
   SelectedModifier,
   TillSession,
+  Reservation,
 } from "@/lib/types";
 import type {
   AuditLog as AuditRow,
+  Reservation as ReservationRow,
   Customer as CustomerRow,
   MenuItem as MenuItemRow,
   Restaurant,
@@ -287,3 +289,25 @@ export type RestaurantSettings = ReturnType<typeof serializeSettings>;
 /** Json? columns need Prisma.DbNull rather than a JS null. */
 export const jsonOrNull = (v: unknown) =>
   v == null ? Prisma.DbNull : (v as Prisma.InputJsonValue);
+
+/**
+ * The website saves a booking's date as `new Date("YYYY-MM-DDTHH:MM:00")` on its own
+ * server, so the stored instant is the slot's wall-clock time read in that server's
+ * zone (UTC or UK). Every slot is between 12:00 and 21:30 and the UK is at most an hour
+ * from UTC, so the UTC calendar date is the booking day either way.
+ */
+export function serializeReservation(r: ReservationRow): Reservation {
+  return {
+    id: r.id,
+    name: r.name,
+    email: r.email,
+    phone: r.phone,
+    dateKey: r.date.toISOString().slice(0, 10),
+    time: r.time,
+    partySize: r.partySize,
+    specialRequest: r.specialRequest ?? undefined,
+    status: r.status as Reservation["status"],
+    createdAt: r.createdAt.getTime(),
+    updatedAt: r.updatedAt.getTime(),
+  };
+}
