@@ -23,7 +23,9 @@ orders as (
     o."guestCount" as guest_count,
     coalesce(o."staffName", case when o.channel = 'online' then 'Website' else '—' end) as staff_name,
     case
-      when o.channel = 'online' and o."paymentStatus" = 'unpaid' and o.status in ('CONFIRMED','PREPARING','READY','DELIVERED') then 'paid'
+      -- older website code: paid by Stripe but left "unpaid". Pay-on-collection/delivery orders have no Stripe id.
+      when o.channel = 'online' and o."paymentStatus" = 'unpaid' and o."stripePaymentIntentId" is not null
+        and o.status in ('CONFIRMED','PREPARING','READY','DELIVERED') then 'paid'
       when o.channel = 'online' and o."paymentStatus" = 'unpaid' and o.status = 'CANCELLED' then 'void'
       else o."paymentStatus"
     end as payment_status,

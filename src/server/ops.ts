@@ -480,7 +480,7 @@ async function applyOp(tx: Tx, actor: Actor, op: Op): Promise<Omit<OpResult, "op
       const takenPence = o.payments.reduce((s, p) => s + toPence(p.amount), 0) + toPence(o.tip);
       if (takenPence <= 0) throw conflict("Nothing has been paid on this order to refund");
       // Refund to each method in proportion to what was taken on it. Card refunds for
-      // website orders still have to be issued in Stripe — this records them.
+      // orders paid online (older website code) still have to be issued in Stripe — this records them.
       const byMethod = new Map<string, number>();
       for (const p of o.payments) byMethod.set(p.method, (byMethod.get(p.method) ?? 0) + toPence(p.amount));
       // Tips are per order: refund them on the method of the last payment (normally the card machine).
@@ -499,7 +499,11 @@ async function applyOp(tx: Tx, actor: Actor, op: Op): Promise<Omit<OpResult, "op
         orderId: o.id,
         orderNumber: o.orderNumber,
         amountPence: takenPence,
-        reason: op.reason ?? (o.channel === "online" ? "Full refund — also refund the card payment in Stripe" : "Full refund"),
+        reason:
+          op.reason ??
+          (o.payments.some((p) => p.takenByStaffId === "online")
+            ? "Full refund — also refund the card payment in Stripe"
+            : "Full refund"),
         performedByStaffId: actor.staffId,
         approvedByStaffId: managerId,
         ip: actor.ip,

@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Wifi, WifiOff, LogOut, Users, AlertTriangle, X, RefreshCw, KeyRound, Printer } from "lucide-react";
+import { Wifi, WifiOff, LogOut, Users, AlertTriangle, X, RefreshCw, KeyRound, Printer, Bell, BellOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { kitchenPrintingEnabled, setKitchenPrintingEnabled, paperWidthMm, setPaperWidthMm, PAPER_WIDTHS, printMethod, setPrintMethod, type PrintMethod } from "@/lib/print";
+import { orderSoundEnabled, setOrderSoundEnabled, playOrderChime, unlockOrderAlertAudio } from "@/lib/orderAlert";
 import { ChangePasswordForm } from "./ChangePasswordForm";
 import { useAuth } from "@/lib/auth";
 import { useConnectivity } from "@/lib/connectivity";
@@ -35,11 +36,23 @@ export function TopBar() {
   const [paperMm, setPaperMm] = useState(80);
   const [method, setMethod] = useState<PrintMethod>("browser");
   const [printerMenu, setPrinterMenu] = useState(false);
+  const [orderSound, setOrderSound] = useState(true);
   useEffect(() => {
+    setOrderSound(orderSoundEnabled());
     setPrintKitchen(kitchenPrintingEnabled());
     setPaperMm(paperWidthMm());
     setMethod(printMethod());
   }, []);
+  // New-website-order sound on this terminal; turning it on plays the chime as a test.
+  const toggleOrderSound = () => {
+    const on = !orderSound;
+    setOrderSoundEnabled(on);
+    setOrderSound(on);
+    if (on) {
+      unlockOrderAlertAudio();
+      setTimeout(() => playOrderChime(), 50);
+    }
+  };
   const togglePrintKitchen = () => {
     setKitchenPrintingEnabled(!printKitchen);
     setPrintKitchen(!printKitchen);
@@ -94,6 +107,14 @@ export function TopBar() {
         </button>
         <button onClick={refreshNow} title="Refresh from server" className="p-1.5 rounded-full hover:bg-white/10">
           <RefreshCw size={14} />
+        </button>
+        <button
+          onClick={toggleOrderSound}
+          title={orderSound ? "New website order sound is on for this till (tap to mute)" : "New website order sound is off for this till (tap to turn on)"}
+          aria-pressed={orderSound}
+          className={`p-1.5 rounded-full hover:bg-white/10 ${orderSound ? "text-gold-light" : "text-chili-light"}`}
+        >
+          {orderSound ? <Bell size={15} /> : <BellOff size={15} />}
         </button>
         <div className="relative">
           <button

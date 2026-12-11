@@ -4,6 +4,7 @@ import { StoreProvider } from "@/lib/store";
 import { AuthProvider } from "@/lib/auth";
 import { ConnectivityProvider } from "@/lib/connectivity";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
+import { NewOrderAlert } from "@/components/NewOrderAlert";
 
 export const metadata: Metadata = {
   title: "JK Curryhouse POS — Staff Terminal",
@@ -30,7 +31,10 @@ export default function RootLayout({
         <ServiceWorkerRegister />
         <ConnectivityProvider>
           <AuthProvider>
-            <StoreProvider>{children}</StoreProvider>
+            <StoreProvider>
+              {children}
+              <NewOrderAlert />
+            </StoreProvider>
           </AuthProvider>
         </ConnectivityProvider>
       </body>

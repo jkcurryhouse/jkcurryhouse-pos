@@ -44,11 +44,18 @@ export const posVisibleOrders: Prisma.OrderWhereInput = {
 
 const pence = (gbp: number) => Math.round(gbp * 100);
 
-/** Payment status, defensive for website orders written by older website code. */
+/**
+ * Payment status, defensive for website orders written by older website code, which
+ * took card payment through Stripe but could leave paymentStatus "unpaid".
+ *
+ * The website no longer takes payment online: customers pay on collection or to the
+ * delivery driver, so a confirmed website order with no Stripe payment really is unpaid
+ * and must stay that way until staff take the money on the POS.
+ */
 function paymentStatusOf(o: OrderWithRelations): Order["paymentStatus"] {
   if (o.channel === "online" && o.paymentStatus === "unpaid") {
     if (o.status === "CANCELLED") return "void";
-    if (["CONFIRMED", "PREPARING", "READY", "DELIVERED"].includes(o.status)) return "paid";
+    if (o.stripePaymentIntentId && ["CONFIRMED", "PREPARING", "READY", "DELIVERED"].includes(o.status)) return "paid";
   }
   return o.paymentStatus as Order["paymentStatus"];
 }
@@ -121,7 +128,7 @@ export function serializeOrder(o: OrderWithRelations): Order {
     voidReason: o.voidReason ?? undefined,
     syncStatus: "synced",
     discount: discountOf(o),
-    // A paid website order goes straight to the kitchen
+    // A placed website order goes straight to the kitchen (older website code only set this once paid)
     sentToKitchen: o.sentToKitchen || (o.channel === "online" && paymentStatus === "paid"),
     serviceChargePercent: o.serviceChargePercent ?? undefined,
     scheduledFor: ms(o.scheduledFor),
